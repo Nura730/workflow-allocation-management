@@ -2,81 +2,72 @@
 
 **Smarter Work Allocation. Better Workforce Management.**
 
-WorkFlow is a secure, company-focused work allocation and workforce management platform. It is designed to replace spreadsheet-based allocation workflows with controlled task assignment, worker-specific workspaces, Google Drive submissions, approval workflows, and a complete activity history.
+WorkFlow is a centralized work allocation and workforce management platform built with Next.js (App Router), TypeScript, Tailwind CSS, and Supabase PostgreSQL.
 
-> **Project status:** Planning and foundation. Core application features are not implemented yet.
+## Implemented Capabilities (Phase 1 MVP)
 
-## Product goals
+- **Role-based Workspaces**:
+  - **Super Admin (`/super-admin`)**: Company governance, administrator oversight, company/MFA security configuration, audit logs, and login activity.
+  - **Admin (`/admin`)**: Operations dashboard, employee directory with auto-generated IDs (`EMP-0001`, etc.), department management, project & client management, independent task allocations, Google Drive submission review queue, extension/cancellation request approvals, company calendar, and notifications.
+  - **Worker (`/worker`)**: Personal dashboard, assigned tasks view, Google Drive link submission & resubmission, deadline extension & cancellation requests, task clarification conversations, personal calendar, and notifications.
+- **Security & Isolation**:
+  - Supabase Auth with email/password, password reset, email confirmation routes, and TOTP MFA enrollment/verification (`/mfa-setup`) when enforced by company policy.
+  - Server-side session & role enforcement in `src/lib/auth/session.ts` and `src/proxy.ts`.
+  - PostgreSQL Row Level Security (RLS) across all 17 tables plus `BEFORE UPDATE` triggers preventing workers from modifying protected assignment, deadline, or approval fields.
+  - Append-only `task_activity` and `audit_events` trails.
+  - English (`EN`) and Tamil (`தமிழ்`) UI switcher with Light & Dark themes.
 
-- Centralized work allocation managed by authorized administrators.
-- Role-based experiences for Super Admins, Admins, and Workers.
-- Worker-specific task visibility and controlled task updates.
-- Per-task Google Drive link submissions with review and approval.
-- Requests for deadline extensions and task cancellations.
-- Search, filters, calendar, notifications, reports, and audit history.
-- English and Tamil interface support.
-- Company-scoped data model that can support multiple companies later.
+## Repository Structure
 
-## Planned technology
-
-| Area | Technology |
-|---|---|
-| Web application | Next.js (App Router) |
-| Language | TypeScript |
-| UI | Tailwind CSS, shadcn/ui, Lucide |
-| Database | Supabase PostgreSQL |
-| Authentication | Supabase Auth |
-| Authorization | PostgreSQL Row Level Security (RLS) + server-side checks |
-| File storage | Supabase Storage |
-| Hosting | Vercel |
-| Email | Resend (planned) |
-| Testing | Vitest and Playwright (planned) |
-
-Versions and package choices will be pinned when the application scaffold is created.
-
-## Roles
-
-- **Super Admin:** company-wide oversight, admin monitoring, and privileged configuration.
-- **Admin:** worker and project management, task allocation, review, approvals, and operational reporting.
-- **Worker:** access to assigned tasks, submission of work links, and request workflows.
-
-All authorization must be enforced on the server and in database policies. Hiding controls in the interface is not an authorization mechanism.
-
-## Development principles
-
-1. Treat every task as an independent record, including tasks created from templates or bulk imports.
-2. Scope company-owned records by `company_id`.
-3. Derive user identity from the authenticated session; never trust a client-supplied user or role.
-4. Keep privileged service credentials server-only.
-5. Record sensitive state changes in an append-oriented audit history.
-6. Validate input on the server and apply database constraints.
-7. Test authorization boundaries, especially worker-to-worker isolation.
-8. Never commit production secrets, personal data, or real company work records.
-
-## Local development
-
-Prerequisites:
-- Node.js LTS
-- npm
-- Git
-- A Supabase project for backend integration
-
-The application scaffold will be added in the next implementation phase. Until then, this repository contains the project requirements and architecture baseline.
-
-## Environment variables
-
-A future `.env.local` will contain local development credentials. Never commit it.
-
-Planned variables (names may be refined during implementation):
-
-```dotenv
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
-RESEND_API_KEY=
+```text
+supabase/
+  migrations/           # PostgreSQL schema, triggers, RPCs, and RLS policies
+frontend/
+  src/
+    app/                # Next.js App Router pages ((auth), (dashboard), onboarding, mfa-setup)
+    components/         # Reusable UI primitives, layout shell, DataTable, status badges
+    features/           # Server Actions (auth, employees, projects, tasks, admin)
+    lib/                # Supabase SSR clients, permissions, Zod validations, i18n, rate limiter
+    types/              # Domain TypeScript interfaces
 ```
 
-Only the public Supabase URL and anon/publishable key may be exposed to the browser. The service-role key and email provider key must remain server-side. Do not place secrets in source files, screenshots, issue descriptions, or client-side code.
+## Local Development
+
+### Prerequisites
+- Node.js 20+
+- npm
+- Supabase CLI (`supabase`) and a Supabase project
+
+### Setup
+
+1. Configure `frontend/.env.local` using `.env.example` as reference:
+   ```dotenv
+   NEXT_PUBLIC_SUPABASE_URL=https://<your-project-ref>.supabase.co
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<your-publishable-or-anon-key>
+   # Optional server-only key for direct admin user provisioning
+   SUPABASE_SERVICE_ROLE_KEY=
+   ```
+2. Push database migrations to your Supabase project:
+   ```bash
+   supabase link --project-ref <your-project-ref>
+   supabase db push --remote
+   ```
+3. Install dependencies and start the frontend:
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+## Verification Commands
+
+```bash
+cd frontend
+npm run test       # Vitest unit & authorization validation tests
+npm run typecheck  # TypeScript strict check
+npm run lint       # ESLint check
+npx next build --webpack
+```
 
 ## Documentation
 
@@ -85,11 +76,3 @@ Only the public Supabase URL and anon/publishable key may be exposed to the brow
 - [Security](docs/SECURITY.md)
 - [Database plan](docs/DATABASE.md)
 - [Contribution guide](CONTRIBUTING.md)
-
-## Company data and repository visibility
-
-This repository is public. It must contain only generic application source code, synthetic test data, and non-confidential documentation. Before using this repository for work related to the company, obtain permission to publish the code. Keep real employee details, customer information, allocation records, private business rules, and company documents out of this repository.
-
-## License
-
-No license has been selected yet. Until one is added, all rights are reserved by the repository owner by default.

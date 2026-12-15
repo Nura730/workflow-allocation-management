@@ -1,0 +1,209 @@
+import Link from "next/link";
+import {
+  Activity,
+  CheckSquare,
+  FolderKanban,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
+import { createClient } from "@/lib/supabase/server";
+import { requireRole } from "@/lib/auth/session";
+import { StatCard } from "@/components/shared/stat-card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { MemberStatusBadge } from "@/components/shared/status-badge";
+import { CompanySettingsForm } from "./company-settings-form";
+import { formatDateTime } from "@/lib/format";
+
+export default async function SuperAdminPage() {
+  const ctx = await requireRole(["super_admin"], "/super-admin");
+  const supabase = await createClient();
+
+  const [
+    { data: members },
+    { count: projectCount },
+    { count: taskCount },
+    { data: recentAudits },
+  ] = await Promise.all([
+    supabase
+      .from("company_members")
+      .select("id, full_name, email, role, employee_code, status, created_at")
+      .eq("company_id", ctx.company.id)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("projects")
+      .select("*", { count: "exact", head: true })
+      .eq("company_id", ctx.company.id),
+    supabase
+      .from("tasks")
+      .select("*", { count: "exact", head: true })
+      .eq("company_id", ctx.company.id),
+    supabase
+      .from("audit_events")
+      .select("id, action, target_type, created_at")
+      .eq("company_id", ctx.company.id)
+      .order("created_at", { ascending: false })
+      .limit(8),
+  ]);
+
+  const allMembers = members ?? [];
+  const admins = allMembers.filter(
+    (m) => m.role === "super_admin" || m.role === "admin"
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">
+            Super Admin Console
+          </h1>
+          <p className="text-xs text-muted-foreground">
+            Company-wide governance, administrator oversight, and security
+            configuration for {ctx.company.name}.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/admin"
+            className="inline-flex h-8 items-center rounded-lg border border-border bg-background px-3 text-xs font-medium hover:bg-muted"
+          >
+            Open Operations Desk
+          </Link>
+          <Link
+            href="/super-admin/audit"
+            className="inline-flex h-8 items-center rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            View Audit Logs
+          </Link>
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          label="Total Members"
+          value={allMembers.length}
+          hint={`${admins.length} admins`}
+          icon={<Users className="size-4" />}
+          href="/admin/employees"
+        />
+        <StatCard
+          label="Total Projects"
+          value={projectCount ?? 0}
+          icon={<FolderKanban className="size-4" />}
+          href="/admin/projects"
+        />
+        <StatCard
+          label="Total Tasks"
+          value={taskCount ?? 0}
+          icon={<CheckSquare className="size-4" />}
+          href="/admin/tasks"
+        />
+        <StatCard
+          label="Admin MFA Policy"
+          value={ctx.company.require_admin_mfa ? "Enforced" : "Optional"}
+          tone={ctx.company.require_admin_mfa ? "success" : "warning"}
+          icon={<ShieldCheck className="size-4" />}
+        />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-5">
+        <Card className="lg:col-span-3">
+          <CardHeader>
+            <CardTitle>Company &amp; Security Settings</CardTitle>
+            <CardDescription>
+              Configure tenant defaults, employee ID prefixing, and MFA
+              enforcement.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <CompanySettingsForm company={ctx.company} />
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Administrators ({admins.length})</CardTitle>
+            <CardDescription>
+              Users with privileged operational access.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {admins.map((admin) => (
+              <Link
+                key={admin.id}
+                href={`/admin/employees/${admin.id}`}
+                className="flex items-center justify-between rounded-lg border border-border p-3 transition-colors hover:bg-muted/40"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-sm font-medium">
+                      {admin.full_name}
+                    </span>
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      {admin.employee_code}
+                    </span>
+                  </div>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {admin.email} ·{" "}
+                    {admin.role === "super_admin" ? "Super Admin" : "Admin"}
+                  </p>
+                </div>
+                <MemberStatusBadge status={admin.status} />
+              </Link>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div>
+            <CardTitle>Recent Audit Events</CardTitle>
+            <CardDescription>
+              Immutable trail of administrative and security events.
+            </CardDescription>
+          </div>
+          <Link
+            href="/super-admin/audit"
+            className="text-xs font-medium text-foreground hover:underline"
+          >
+            Full log
+          </Link>
+        </CardHeader>
+        <CardContent>
+          {(recentAudits ?? []).length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No audit events recorded yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-border">
+              {(recentAudits ?? []).map((evt) => (
+                <div
+                  key={evt.id}
+                  className="flex items-center justify-between py-2.5 text-xs"
+                >
+                  <div className="flex items-center gap-2">
+                    <Activity className="size-3.5 text-muted-foreground" />
+                    <span className="font-mono font-medium">{evt.action}</span>
+                    <span className="text-muted-foreground">
+                      ({evt.target_type})
+                    </span>
+                  </div>
+                  <span className="text-muted-foreground">
+                    {formatDateTime(evt.created_at, ctx.company.timezone)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
