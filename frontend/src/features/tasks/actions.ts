@@ -81,6 +81,22 @@ export async function createTaskAction(
     };
   }
 
+  if (parsed.data.projectId) {
+    const { data: proj } = await supabase
+      .from("projects")
+      .select("id, status")
+      .eq("id", parsed.data.projectId)
+      .eq("company_id", ctx.company.id)
+      .maybeSingle();
+
+    if (!proj) {
+      return { error: "Selected project does not belong to your company." };
+    }
+    if (proj.status === "archived") {
+      return { error: "Cannot assign tasks to an archived project." };
+    }
+  }
+
   const deadlineIso = new Date(parsed.data.deadline).toISOString();
 
   const { data: created, error } = await supabase
@@ -180,6 +196,34 @@ export async function updateTaskAction(
 
   if (!existing) {
     return { error: "Task not found." };
+  }
+
+  // Validate assignee & project stay strictly inside the admin's company
+  const { data: assignee } = await supabase
+    .from("company_members")
+    .select("user_id, status")
+    .eq("company_id", ctx.company.id)
+    .eq("user_id", parsed.data.assignedTo)
+    .eq("status", "active")
+    .maybeSingle();
+
+  if (!assignee) {
+    return {
+      error: "Assigned worker must be an active member of your company.",
+    };
+  }
+
+  if (parsed.data.projectId) {
+    const { data: proj } = await supabase
+      .from("projects")
+      .select("id")
+      .eq("id", parsed.data.projectId)
+      .eq("company_id", ctx.company.id)
+      .maybeSingle();
+
+    if (!proj) {
+      return { error: "Selected project does not belong to your company." };
+    }
   }
 
   const deadlineIso = new Date(parsed.data.deadline).toISOString();
@@ -448,7 +492,8 @@ export async function decideExtensionAction(formData: FormData) {
       reviewed_at: new Date().toISOString(),
       review_notes: reviewNotes || null,
     })
-    .eq("id", reqRow.id);
+    .eq("id", reqRow.id)
+    .eq("company_id", ctx.company.id);
 
   if (decision === "approved") {
     await supabase
@@ -571,7 +616,8 @@ export async function decideCancellationAction(formData: FormData) {
       reviewed_at: new Date().toISOString(),
       review_notes: reviewNotes || null,
     })
-    .eq("id", reqRow.id);
+    .eq("id", reqRow.id)
+    .eq("company_id", ctx.company.id);
 
   if (decision === "approved") {
     await supabase

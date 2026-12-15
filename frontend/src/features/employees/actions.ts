@@ -73,6 +73,18 @@ export async function createEmployeeAction(
 
   const supabase = await createClient();
 
+  if (parsed.data.departmentId) {
+    const { data: dept } = await supabase
+      .from("departments")
+      .select("id")
+      .eq("id", parsed.data.departmentId)
+      .eq("company_id", ctx.company.id)
+      .maybeSingle();
+    if (!dept) {
+      return { error: "Selected department does not belong to your company." };
+    }
+  }
+
   // Check duplicate email in this company
   const { data: existing } = await supabase
     .from("company_members")
@@ -217,6 +229,18 @@ export async function updateEmployeeAction(
 
   if (!target) {
     return { error: "Employee record not found." };
+  }
+
+  if (parsed.data.departmentId) {
+    const { data: dept } = await supabase
+      .from("departments")
+      .select("id")
+      .eq("id", parsed.data.departmentId)
+      .eq("company_id", ctx.company.id)
+      .maybeSingle();
+    if (!dept) {
+      return { error: "Selected department does not belong to your company." };
+    }
   }
 
   if (

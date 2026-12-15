@@ -290,3 +290,73 @@ export interface RecurringGenerationLog {
   triggered_by: "cron" | "manual" | "api";
   created_at: string;
 }
+
+export type AnnouncementStatus = "draft" | "scheduled" | "published" | "archived";
+export type AnnouncementScope = "all" | "departments" | "project" | "selected";
+
+export interface Announcement {
+  id: string;
+  company_id: string;
+  title: string;
+  body: string;
+  target_scope: AnnouncementScope;
+  target_department_ids: string[];
+  target_project_id: string | null;
+  status: AnnouncementStatus;
+  published_at: string | null;
+  expires_at: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AnnouncementView {
+  id: string;
+  company_id: string;
+  announcement_id: string;
+  user_id: string;
+  read_at: string;
+}
+
+export type SupportTicketStatus =
+  | "open"
+  | "in_progress"
+  | "waiting_for_response"
+  | "resolved"
+  | "closed";
+
+export interface SupportTicket {
+  id: string;
+  company_id: string;
+  created_by: string;
+  category: string;
+  priority: TaskPriority;
+  subject: string;
+  description: string;
+  status: SupportTicketStatus;
+  assigned_to: string | null;
+  resolution_notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SupportTicketComment {
+  id: string;
+  company_id: string;
+  ticket_id: string;
+  author_id: string;
+  body: string;
+  created_at: string;
+}
+
+export interface SupportTicketAttachment {
+  id: string;
+  company_id: string;
+  ticket_id: string;
+  uploaded_by: string;
+  file_name: string;
+  mime_type: string;
+  file_size: number;
+  storage_path: string;
+  created_at: string;
+}

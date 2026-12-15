@@ -2,85 +2,104 @@
 
 **Smarter Work Allocation. Better Workforce Management.**
 
-WorkFlow is a centralized work allocation and workforce management platform built with Next.js (App Router), TypeScript, Tailwind CSS, and Supabase PostgreSQL.
+WorkFlow is an enterprise work allocation, submission tracking, approval, and operational analytics platform designed to replace spreadsheet-based employee allocation workflows with strict server-side authorization and PostgreSQL Row Level Security (RLS).
 
-## Implemented Capabilities (Phase 1 MVP)
+## Implemented Features
 
-- **Role-based Workspaces**:
-  - **Super Admin (`/super-admin`)**: Company governance, administrator oversight, company/MFA security configuration, audit logs, and login activity.
-  - **Admin (`/admin`)**: Operations dashboard, employee directory with auto-generated IDs (`EMP-0001`, etc.), department management, project & client management, independent task allocations, bulk task allocation & CSV/Excel import (`/admin/tasks/bulk`), task templates (`/admin/task-templates`), recurring allocations (`/admin/tasks/recurring`), reports & analytics with Excel/PDF exports (`/admin/reports`), Google Drive submission review queue, extension/cancellation request approvals, company calendar, and notifications.
-  - **Worker (`/worker`)**: Personal dashboard, assigned tasks view, Google Drive link submission & resubmission, deadline extension & cancellation requests, task clarification conversations, personal calendar, and notifications.
+- **Role-Based Workspaces**:
+  - **Super Admin (`/super-admin`)**: Company governance, administrator management, mandatory admin MFA enforcement settings, company defaults, immutable audit logs, and login telemetry (`/super-admin/audit`).
+  - **Admin (`/admin`)**: Operations dashboard, employee directory with auto-generated employee IDs (`EMP-0001`), department management, project & client management, independent task allocations, bulk allocation & CSV/Excel import (`/admin/tasks/bulk`), task templates (`/admin/task-templates`), recurring task schedules (`/admin/tasks/recurring`), submission review queue (`/admin/submissions`), company calendar (`/admin/calendar`), reports & Excel/PDF exports (`/admin/reports`), announcements (`/admin/announcements`), and support ticket management (`/admin/support`).
+  - **Worker (`/worker`)**: Personal dashboard, assigned tasks view (`/worker/tasks`), Google Drive link submission & resubmission, deadline extension & cancellation requests, task conversations, personal calendar (`/worker/calendar`), announcement feed with read/unread tracking (`/worker/announcements`), support tickets with private attachments (`/worker/support`), and notifications (`/worker/notifications`).
 - **Security & Isolation**:
-  - Supabase Auth with email/password, password reset, email confirmation routes, and TOTP MFA enrollment/verification (`/mfa-setup`) when enforced by company policy.
-  - Server-side session & role enforcement in `src/lib/auth/session.ts` and `src/proxy.ts`.
-  - PostgreSQL Row Level Security (RLS) across all 17 tables plus `BEFORE UPDATE` triggers preventing workers from modifying protected assignment, deadline, or approval fields.
-  - Append-only `task_activity` and `audit_events` trails.
-  - English (`EN`) and Tamil (`தமிழ்`) UI switcher with Light & Dark themes.
+  - Supabase Auth (email/password, email confirmation, password reset, TOTP MFA enrollment & verification via `/mfa-setup`).
+  - Server-side session & role validation (`src/lib/auth/session.ts`, `src/proxy.ts`), sliding-window rate limiting, HTTP security headers, and company-scoped foreign-key checks.
+  - PostgreSQL RLS across all 23 public tables + private `support-attachments` Storage bucket + `enforce_task_update_permissions` trigger preventing workers from altering protected task fields.
+- **UX & Localization**:
+  - Responsive desktop & mobile navigation, Light/Dark themes, and English (`EN`) / Tamil (`தமிழ்`) UI translation switcher.
 
-## Repository Structure
+## Technology Stack
+
+- **Frontend**: Next.js 16.5.1 (App Router, `cacheComponents`), React 19, TypeScript, Tailwind CSS v4, Lucide icons, TanStack Table v8, React Hook Form, Zod
+- **Backend**: Supabase Auth, PostgreSQL 17 with RLS, Supabase Storage
+- **Exports & Spreadsheets**: ExcelJS (`.xlsx` parse/export), jsPDF + jspdf-autotable (`.pdf` export)
+- **Testing & Quality**: Vitest, Playwright, ESLint, TypeScript (`tsc --noEmit`)
+- **Hosting & Cron**: Vercel + Vercel Cron
+
+## Repository Layout
 
 ```text
+docs/                   # Requirements, architecture, security audit, testing, deployment guides
 supabase/
-  migrations/           # PostgreSQL schema, triggers, RPCs, and RLS policies
+  migrations/           # PostgreSQL schema, triggers, RPCs, storage bucket & RLS policies
 frontend/
+  e2e/                  # Playwright end-to-end test suite
   src/
-    app/                # Next.js App Router pages ((auth), (dashboard), onboarding, mfa-setup)
-    components/         # Reusable UI primitives, layout shell, DataTable, status badges
-    features/           # Server Actions (auth, employees, projects, tasks, admin)
-    lib/                # Supabase SSR clients, permissions, Zod validations, i18n, rate limiter
-    types/              # Domain TypeScript interfaces
+    app/                # App Router pages, layouts, and API route handlers
+    components/         # Reusable UI primitives, AppShell, DataTable, status badges
+    features/           # Server Actions and domain services
+    lib/                # Supabase SSR clients, permissions, validations, bulk/recurring/report engines
+    types/              # Database & domain TypeScript interfaces
 ```
 
-## Local Development
+## Local Installation & Setup
 
 ### Prerequisites
-- Node.js 20+
-- npm
+- Node.js 20+ and npm
 - Supabase CLI (`supabase`) and a Supabase project
 
-### Setup
+### 1. Environment Variables
+Create `frontend/.env.local` based on `.env.example`:
 
-1. Configure `frontend/.env.local` using `.env.example` as reference:
-   ```dotenv
-   NEXT_PUBLIC_SUPABASE_URL=https://<your-project-ref>.supabase.co
-   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<your-publishable-or-anon-key>
-   # Optional server-only key for direct admin user provisioning & background recurring cron
-   SUPABASE_SERVICE_ROLE_KEY=
-   # Server-only secret for authenticating /api/cron/recurring-tasks
-   CRON_SECRET=
-   ```
+```dotenv
+NEXT_PUBLIC_SUPABASE_URL=https://<your-project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<your-publishable-or-anon-key>
 
-### Recurring Task Scheduler (Production)
+# Server-only secrets (NEVER expose in NEXT_PUBLIC_*)
+SUPABASE_SERVICE_ROLE_KEY=
+RESEND_API_KEY=
+CRON_SECRET=
+```
 
-- Configured in `frontend/vercel.json` to trigger `/api/cron/recurring-tasks` every 15 minutes (`*/15 * * * *`). Note: Vercel Hobby plans support once-daily cron jobs (e.g., `0 3 * * *`), while Vercel Pro supports sub-daily schedules like `*/15 * * * *`.
-- In Vercel Project Settings -> Environment Variables, set `CRON_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` (and set Vercel Root Directory to `frontend` so `frontend/vercel.json` is picked up automatically).
-- Admins can also trigger due schedules immediately on demand from `/admin/tasks/recurring`.
-2. Push database migrations to your Supabase project:
-   ```bash
-   supabase link --project-ref <your-project-ref>
-   supabase db push --remote
-   ```
-3. Install dependencies and start the frontend:
-   ```bash
-   cd frontend
-   npm install
-   npm run dev
-   ```
+### 2. Database Setup
+Link and push all migrations in `supabase/migrations/`:
 
-## Verification Commands
+```bash
+supabase link --project-ref <your-project-ref>
+supabase db push --remote
+```
+
+### 3. Authentication Setup (Supabase Dashboard)
+1. Enable **Email** provider and **Confirm email** in Authentication -> Providers.
+2. Add your local and production callback URLs under Authentication -> URL Configuration:
+   - `http://localhost:3000/auth/callback`
+   - `https://<your-domain>/auth/callback`
+3. Enable **TOTP (App Authenticator)** under Authentication -> Multi-Factor Authentication so Super Admins & Admins can enroll via `/mfa-setup`.
+
+### 4. Run Locally
 
 ```bash
 cd frontend
-npm run test       # Vitest unit & authorization validation tests
-npm run typecheck  # TypeScript strict check
-npm run lint       # ESLint check
+npm install
+npm run dev
+```
+
+## Verification & Testing Commands
+
+```bash
+cd frontend
+npm run test          # Vitest unit, security & business-logic tests
+npm run typecheck     # TypeScript strict check
+npm run lint          # ESLint check
 npx next build --webpack
+npm run test:e2e      # Playwright E2E tests (see docs/TESTING.md)
 ```
 
 ## Documentation
 
+- [Production Checklist](docs/PRODUCTION_CHECKLIST.md)
+- [Security Audit](docs/SECURITY_AUDIT.md)
+- [Testing Guide](docs/TESTING.md)
+- [Deployment Guide](docs/DEPLOYMENT.md)
 - [Requirements](docs/REQUIREMENTS.md)
 - [Architecture](docs/ARCHITECTURE.md)
-- [Security](docs/SECURITY.md)
-- [Database plan](docs/DATABASE.md)
-- [Contribution guide](CONTRIBUTING.md)
+- [Database Plan](docs/DATABASE.md)

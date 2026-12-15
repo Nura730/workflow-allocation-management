@@ -28,6 +28,7 @@ export async function createClientAction(
   }
 
   const supabase = await createClient();
+
   const { data: created, error } = await supabase
     .from("clients")
     .insert({
@@ -77,6 +78,7 @@ export async function createProjectAction(
   }
 
   const supabase = await createClient();
+
   const { data: created, error } = await supabase
     .from("projects")
     .insert({
