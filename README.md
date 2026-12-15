@@ -8,7 +8,7 @@ WorkFlow is a centralized work allocation and workforce management platform buil
 
 - **Role-based Workspaces**:
   - **Super Admin (`/super-admin`)**: Company governance, administrator oversight, company/MFA security configuration, audit logs, and login activity.
-  - **Admin (`/admin`)**: Operations dashboard, employee directory with auto-generated IDs (`EMP-0001`, etc.), department management, project & client management, independent task allocations, bulk task allocation & CSV/Excel import (`/admin/tasks/bulk`), Google Drive submission review queue, extension/cancellation request approvals, company calendar, and notifications.
+  - **Admin (`/admin`)**: Operations dashboard, employee directory with auto-generated IDs (`EMP-0001`, etc.), department management, project & client management, independent task allocations, bulk task allocation & CSV/Excel import (`/admin/tasks/bulk`), task templates (`/admin/task-templates`), recurring allocations (`/admin/tasks/recurring`), Google Drive submission review queue, extension/cancellation request approvals, company calendar, and notifications.
   - **Worker (`/worker`)**: Personal dashboard, assigned tasks view, Google Drive link submission & resubmission, deadline extension & cancellation requests, task clarification conversations, personal calendar, and notifications.
 - **Security & Isolation**:
   - Supabase Auth with email/password, password reset, email confirmation routes, and TOTP MFA enrollment/verification (`/mfa-setup`) when enforced by company policy.
@@ -44,9 +44,17 @@ frontend/
    ```dotenv
    NEXT_PUBLIC_SUPABASE_URL=https://<your-project-ref>.supabase.co
    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<your-publishable-or-anon-key>
-   # Optional server-only key for direct admin user provisioning
+   # Optional server-only key for direct admin user provisioning & background recurring cron
    SUPABASE_SERVICE_ROLE_KEY=
+   # Server-only secret for authenticating /api/cron/recurring-tasks
+   CRON_SECRET=
    ```
+
+### Recurring Task Scheduler (Production)
+
+- Configured in `frontend/vercel.json` to trigger `/api/cron/recurring-tasks` every 15 minutes (`*/15 * * * *`). Note: Vercel Hobby plans support once-daily cron jobs (e.g., `0 3 * * *`), while Vercel Pro supports sub-daily schedules like `*/15 * * * *`.
+- In Vercel Project Settings -> Environment Variables, set `CRON_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` (and set Vercel Root Directory to `frontend` so `frontend/vercel.json` is picked up automatically).
+- Admins can also trigger due schedules immediately on demand from `/admin/tasks/recurring`.
 2. Push database migrations to your Supabase project:
    ```bash
    supabase link --project-ref <your-project-ref>

@@ -152,6 +152,18 @@ export function TasksClient({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
+            href="/admin/task-templates"
+            className="inline-flex h-8 items-center rounded-lg border border-border bg-background px-3 text-xs font-medium hover:bg-muted"
+          >
+            Templates
+          </Link>
+          <Link
+            href="/admin/tasks/recurring"
+            className="inline-flex h-8 items-center rounded-lg border border-border bg-background px-3 text-xs font-medium hover:bg-muted"
+          >
+            Recurring
+          </Link>
+          <Link
             href="/admin/tasks/bulk"
             className="inline-flex h-8 items-center rounded-lg border border-border bg-background px-3 text-xs font-medium hover:bg-muted"
           >

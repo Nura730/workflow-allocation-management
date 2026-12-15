@@ -13,9 +13,11 @@ import {
   FolderKanban,
   Languages,
   LayoutDashboard,
+  LayoutTemplate,
   LogOut,
   Menu,
   Moon,
+  Repeat,
   ShieldCheck,
   Sun,
   Users,
@@ -122,6 +124,16 @@ export function AppShell({
           icon: <FileSpreadsheet className="size-4" />,
         },
         {
+          href: "/admin/task-templates",
+          label: "Task Templates",
+          icon: <LayoutTemplate className="size-4" />,
+        },
+        {
+          href: "/admin/tasks/recurring",
+          label: "Recurring Tasks",
+          icon: <Repeat className="size-4" />,
+        },
+        {
           href: "/admin/submissions",
           label: dict.nav.submissions,
           icon: <ClipboardCheck className="size-4" />,
@@ -165,6 +177,16 @@ export function AppShell({
           href: "/admin/tasks/bulk",
           label: "Bulk Import",
           icon: <FileSpreadsheet className="size-4" />,
+        },
+        {
+          href: "/admin/task-templates",
+          label: "Task Templates",
+          icon: <LayoutTemplate className="size-4" />,
+        },
+        {
+          href: "/admin/tasks/recurring",
+          label: "Recurring Tasks",
+          icon: <Repeat className="size-4" />,
         },
         {
           href: "/admin/submissions",
@@ -245,7 +267,11 @@ export function AppShell({
               (item.href !== "/admin" &&
                 item.href !== "/worker" &&
                 item.href !== "/super-admin" &&
-                !(item.href === "/admin/tasks" && pathname.startsWith("/admin/tasks/bulk")) &&
+                !(
+                  item.href === "/admin/tasks" &&
+                  (pathname.startsWith("/admin/tasks/bulk") ||
+                    pathname.startsWith("/admin/tasks/recurring"))
+                ) &&
                 pathname.startsWith(`${item.href}/`));
             return (
               <Link
