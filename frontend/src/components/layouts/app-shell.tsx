@@ -15,7 +15,9 @@ import {
   Languages,
   LayoutDashboard,
   LayoutTemplate,
+  LifeBuoy,
   LogOut,
+  Megaphone,
   Menu,
   Moon,
   Repeat,
@@ -101,7 +103,7 @@ export function AppShell({
         },
         {
           href: "/admin",
-          label: "Operations Desk",
+          label: dict.nav.operationsDesk,
           icon: <Building2 className="size-4" />,
         },
         {
@@ -121,17 +123,17 @@ export function AppShell({
         },
         {
           href: "/admin/tasks/bulk",
-          label: "Bulk Import",
+          label: dict.nav.bulkImport,
           icon: <FileSpreadsheet className="size-4" />,
         },
         {
           href: "/admin/task-templates",
-          label: "Task Templates",
+          label: dict.nav.taskTemplates,
           icon: <LayoutTemplate className="size-4" />,
         },
         {
           href: "/admin/tasks/recurring",
-          label: "Recurring Tasks",
+          label: dict.nav.recurringTasks,
           icon: <Repeat className="size-4" />,
         },
         {
@@ -148,6 +150,16 @@ export function AppShell({
           href: "/admin/reports",
           label: dict.nav.reports,
           icon: <BarChart3 className="size-4" />,
+        },
+        {
+          href: "/admin/announcements",
+          label: dict.nav.announcements,
+          icon: <Megaphone className="size-4" />,
+        },
+        {
+          href: "/admin/support",
+          label: dict.nav.support,
+          icon: <LifeBuoy className="size-4" />,
         },
         {
           href: "/super-admin/audit",
@@ -181,17 +193,17 @@ export function AppShell({
         },
         {
           href: "/admin/tasks/bulk",
-          label: "Bulk Import",
+          label: dict.nav.bulkImport,
           icon: <FileSpreadsheet className="size-4" />,
         },
         {
           href: "/admin/task-templates",
-          label: "Task Templates",
+          label: dict.nav.taskTemplates,
           icon: <LayoutTemplate className="size-4" />,
         },
         {
           href: "/admin/tasks/recurring",
-          label: "Recurring Tasks",
+          label: dict.nav.recurringTasks,
           icon: <Repeat className="size-4" />,
         },
         {
@@ -208,6 +220,16 @@ export function AppShell({
           href: "/admin/reports",
           label: dict.nav.reports,
           icon: <BarChart3 className="size-4" />,
+        },
+        {
+          href: "/admin/announcements",
+          label: dict.nav.announcements,
+          icon: <Megaphone className="size-4" />,
+        },
+        {
+          href: "/admin/support",
+          label: dict.nav.support,
+          icon: <LifeBuoy className="size-4" />,
         },
         {
           href: "/admin/notifications",
@@ -232,6 +254,16 @@ export function AppShell({
         href: "/worker/calendar",
         label: dict.nav.calendar,
         icon: <CalendarDays className="size-4" />,
+      },
+      {
+        href: "/worker/announcements",
+        label: dict.nav.announcements,
+        icon: <Megaphone className="size-4" />,
+      },
+      {
+        href: "/worker/support",
+        label: dict.nav.support,
+        icon: <LifeBuoy className="size-4" />,
       },
       {
         href: "/worker/notifications",
