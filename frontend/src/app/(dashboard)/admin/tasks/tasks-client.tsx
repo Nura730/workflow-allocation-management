@@ -150,10 +150,18 @@ export function TasksClient({
             deadlines, and track delivery.
           </p>
         </div>
-        <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
-          <Plus className="size-3.5" />
-          Allocate Task
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/tasks/bulk"
+            className="inline-flex h-8 items-center rounded-lg border border-border bg-background px-3 text-xs font-medium hover:bg-muted"
+          >
+            Bulk Import / Entry
+          </Link>
+          <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus className="size-3.5" />
+            Allocate Task
+          </Button>
+        </div>
       </div>
 
       <DataTable
