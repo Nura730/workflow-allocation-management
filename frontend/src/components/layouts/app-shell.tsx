@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  BarChart3,
   Bell,
   Building2,
   CalendarDays,
@@ -144,6 +145,11 @@ export function AppShell({
           icon: <CalendarDays className="size-4" />,
         },
         {
+          href: "/admin/reports",
+          label: dict.nav.reports,
+          icon: <BarChart3 className="size-4" />,
+        },
+        {
           href: "/super-admin/audit",
           label: dict.nav.audit,
           icon: <ShieldCheck className="size-4" />,
@@ -197,6 +203,11 @@ export function AppShell({
           href: "/admin/calendar",
           label: dict.nav.calendar,
           icon: <CalendarDays className="size-4" />,
+        },
+        {
+          href: "/admin/reports",
+          label: dict.nav.reports,
+          icon: <BarChart3 className="size-4" />,
         },
         {
           href: "/admin/notifications",
