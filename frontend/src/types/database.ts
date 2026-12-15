@@ -104,6 +104,7 @@ export interface Task {
   description: string | null;
   priority: TaskPriority;
   status: TaskStatus;
+  start_date: string | null;
   deadline: string;
   custom_fields: Record<string, string | number | boolean>;
   is_recurring: boolean;
@@ -200,5 +201,20 @@ export interface LoginActivity {
   event_type: string;
   ip_address: string | null;
   user_agent: string | null;
+  created_at: string;
+}
+
+export interface TaskImportBatch {
+  id: string;
+  company_id: string;
+  created_by: string;
+  source_type: "csv" | "xlsx" | "manual_bulk";
+  file_name: string | null;
+  idempotency_key: string;
+  total_rows: number;
+  imported_count: number;
+  failed_count: number;
+  status: "completed" | "partial" | "failed";
+  summary: Record<string, unknown>;
   created_at: string;
 }

@@ -8,7 +8,7 @@ WorkFlow is a centralized work allocation and workforce management platform buil
 
 - **Role-based Workspaces**:
   - **Super Admin (`/super-admin`)**: Company governance, administrator oversight, company/MFA security configuration, audit logs, and login activity.
-  - **Admin (`/admin`)**: Operations dashboard, employee directory with auto-generated IDs (`EMP-0001`, etc.), department management, project & client management, independent task allocations, Google Drive submission review queue, extension/cancellation request approvals, company calendar, and notifications.
+  - **Admin (`/admin`)**: Operations dashboard, employee directory with auto-generated IDs (`EMP-0001`, etc.), department management, project & client management, independent task allocations, bulk task allocation & CSV/Excel import (`/admin/tasks/bulk`), Google Drive submission review queue, extension/cancellation request approvals, company calendar, and notifications.
   - **Worker (`/worker`)**: Personal dashboard, assigned tasks view, Google Drive link submission & resubmission, deadline extension & cancellation requests, task clarification conversations, personal calendar, and notifications.
 - **Security & Isolation**:
   - Supabase Auth with email/password, password reset, email confirmation routes, and TOTP MFA enrollment/verification (`/mfa-setup`) when enforced by company policy.
