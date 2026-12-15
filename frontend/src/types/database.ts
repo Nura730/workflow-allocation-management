@@ -109,6 +109,9 @@ export interface Task {
   custom_fields: Record<string, string | number | boolean>;
   is_recurring: boolean;
   recurrence_rule: string | null;
+  template_id?: string | null;
+  recurring_schedule_id?: string | null;
+  occurrence_key?: string | null;
   submitted_at: string | null;
   approved_at: string | null;
   cancelled_at: string | null;
@@ -216,5 +219,74 @@ export interface TaskImportBatch {
   failed_count: number;
   status: "completed" | "partial" | "failed";
   summary: Record<string, unknown>;
+  created_at: string;
+}
+
+export type TemplateStatus = "active" | "archived";
+export type RecurrenceType = "daily" | "weekly" | "monthly" | "custom_interval";
+export type ScheduleStatus = "active" | "paused" | "cancelled" | "completed";
+export type GenerationLogStatus =
+  | "generated"
+  | "skipped_duplicate"
+  | "skipped_inactive"
+  | "failed";
+
+export interface TaskTemplate {
+  id: string;
+  company_id: string;
+  name: string;
+  title: string;
+  description: string | null;
+  default_priority: TaskPriority;
+  deadline_offset_hours: number;
+  default_project_id: string | null;
+  default_client_id: string | null;
+  custom_fields: Record<string, string | number | boolean>;
+  status: TemplateStatus;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RecurringTaskSchedule {
+  id: string;
+  company_id: string;
+  template_id: string | null;
+  title: string;
+  description: string | null;
+  assigned_to: string;
+  project_id: string | null;
+  priority: TaskPriority;
+  custom_fields: Record<string, string | number | boolean>;
+  recurrence_type: RecurrenceType;
+  interval_value: number;
+  weekdays: number[];
+  monthly_day: number | null;
+  timezone: string;
+  run_time_hhmm: string;
+  start_date: string;
+  end_date: string | null;
+  max_occurrences: number | null;
+  generated_count: number;
+  deadline_offset_hours: number;
+  status: ScheduleStatus;
+  next_run_at: string | null;
+  last_run_at: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RecurringGenerationLog {
+  id: string;
+  company_id: string;
+  schedule_id: string;
+  occurrence_key: string;
+  scheduled_for: string;
+  task_id: string | null;
+  status: GenerationLogStatus;
+  attempt_count: number;
+  error_message: string | null;
+  triggered_by: "cron" | "manual" | "api";
   created_at: string;
 }
