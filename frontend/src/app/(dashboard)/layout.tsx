@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from "react";
+import { connection } from "next/server";
 import { Bell } from "lucide-react";
 import { AppShell } from "@/components/layouts/app-shell";
 import { NotificationBellServer } from "@/components/layouts/notification-bell-server";
@@ -17,6 +18,7 @@ function NotificationBellFallback() {
 }
 
 async function DashboardShellGate({ children }: { children: ReactNode }) {
+  await connection();
   const ctx = await requireAuthContext();
 
   return (

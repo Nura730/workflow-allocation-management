@@ -146,17 +146,21 @@ export function BulkTasksClient({
   const [allowPartial, setAllowPartial] = React.useState(false);
   const [importing, setImporting] = React.useState(false);
   const [importResult, setImportResult] = React.useState<ImportApiResponse | null>(null);
-  const [batchToken, setBatchToken] = React.useState<string>(() =>
-    typeof crypto !== "undefined" ? crypto.randomUUID() : `batch-${Date.now()}`
-  );
+  const [batchToken, setBatchToken] = React.useState<string>("");
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
+  const generateBatchToken = React.useCallback(
+    () =>
+      typeof crypto !== "undefined"
+        ? crypto.randomUUID()
+        : `batch-${Date.now()}`,
+    []
+  );
+
   const refreshBatchToken = React.useCallback(() => {
-    setBatchToken(
-      typeof crypto !== "undefined" ? crypto.randomUUID() : `batch-${Date.now()}`
-    );
-  }, []);
+    setBatchToken(generateBatchToken());
+  }, [generateBatchToken]);
 
   const report = React.useMemo(
     () =>
@@ -331,13 +335,16 @@ export function BulkTasksClient({
           ? "manual_bulk"
           : uploadState?.fileType ?? "csv";
 
+      const token = batchToken || generateBatchToken();
+      if (!batchToken) setBatchToken(token);
+
       const res = await fetch("/api/admin/tasks/bulk/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sourceType,
           fileName: mode === "upload" ? uploadState?.fileName ?? null : null,
-          idempotencyKey: batchToken,
+          idempotencyKey: token,
           allowPartial,
           rows: draftRows,
         }),

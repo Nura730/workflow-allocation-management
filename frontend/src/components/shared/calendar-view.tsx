@@ -66,7 +66,7 @@ export function CalendarView({
 
   const [initialYear, initialMonth] = React.useMemo(() => {
     const parts = todayKey.split("-").map(Number);
-    return [parts[0] || new Date().getUTCFullYear(), (parts[1] || 1) - 1];
+    return [parts[0] || 2026, (parts[1] || 1) - 1];
   }, [todayKey]);
 
   const [cursor, setCursor] = React.useState({

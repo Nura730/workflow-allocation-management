@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {
   canAccessRoutePrefix,
@@ -27,6 +28,7 @@ export interface AuthContext {
 }
 
 export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
+  await connection();
   const supabase = await createClient();
   const {
     data: { user },
