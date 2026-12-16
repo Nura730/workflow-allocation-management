@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthContext } from "@/lib/auth/session";
+import { classifyTotpFactors } from "@/lib/auth/mfa";
 import { getDefaultDashboardPath } from "@/lib/permissions/roles";
 import { MfaPanel } from "./mfa-panel";
 import { signOutAction } from "@/features/auth/actions";
@@ -15,12 +16,18 @@ async function MfaGate() {
 
   const supabase = await createClient();
   const { data: factors } = await supabase.auth.mfa.listFactors();
-  const verifiedTotp = factors?.totp?.find((f) => f.status === "verified");
+  const classified = classifyTotpFactors(factors);
 
   return (
     <MfaPanel
-      hasVerifiedFactor={Boolean(verifiedTotp)}
-      factorId={verifiedTotp?.id ?? null}
+      initialState={classified.state}
+      initialFactorId={
+        classified.state === "verified"
+          ? classified.verifiedFactor.id
+          : classified.state === "unverified"
+            ? classified.unverifiedFactor.id
+            : null
+      }
     />
   );
 }
