@@ -17,23 +17,39 @@ export default async function AdminSubmissionsPage() {
   const ctx = await requireRole(["super_admin", "admin"], "/admin/submissions");
   const supabase = await createClient();
 
-  const [{ data: submissions }, { data: tasks }, { data: members }] =
-    await Promise.all([
-      supabase
-        .from("task_submissions")
-        .select("*")
-        .eq("company_id", ctx.company.id)
-        .order("submitted_at", { ascending: false })
-        .limit(100),
-      supabase
-        .from("tasks")
-        .select("id, title, deadline")
-        .eq("company_id", ctx.company.id),
-      supabase
-        .from("company_members")
-        .select("user_id, full_name, employee_code")
-        .eq("company_id", ctx.company.id),
-    ]);
+  const { data: submissions } = await supabase
+    .from("task_submissions")
+    .select("*")
+    .eq("company_id", ctx.company.id)
+    .order("submitted_at", { ascending: false })
+    .limit(100);
+
+  const all = submissions ?? [];
+  const taskIds = Array.from(new Set(all.map((s) => s.task_id)));
+  const submitterIds = Array.from(new Set(all.map((s) => s.submitted_by)));
+
+  const [{ data: tasks }, { data: members }] = await Promise.all([
+    taskIds.length > 0
+      ? supabase
+          .from("tasks")
+          .select("id, title, deadline")
+          .eq("company_id", ctx.company.id)
+          .in("id", taskIds)
+      : Promise.resolve({ data: [] as { id: string; title: string; deadline: string }[] }),
+    submitterIds.length > 0
+      ? supabase
+          .from("company_members")
+          .select("user_id, full_name, employee_code")
+          .eq("company_id", ctx.company.id)
+          .in("user_id", submitterIds)
+      : Promise.resolve({
+          data: [] as {
+            user_id: string | null;
+            full_name: string;
+            employee_code: string;
+          }[],
+        }),
+  ]);
 
   const taskMap = new Map((tasks ?? []).map((t) => [t.id, t]));
   const memberMap = new Map(
@@ -42,7 +58,6 @@ export default async function AdminSubmissionsPage() {
       .map((m) => [m.user_id as string, m])
   );
 
-  const all = submissions ?? [];
   const pending = all.filter((s) => s.review_status === "pending");
   const reviewed = all.filter((s) => s.review_status !== "pending");
 

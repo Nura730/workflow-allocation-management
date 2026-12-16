@@ -6,12 +6,14 @@ import {
   Clock,
   FolderKanban,
   ListTodo,
+  Plus,
   Users,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
 import { isTaskOverdue } from "@/lib/permissions/roles";
 import { formatDateOnly, formatDateTime } from "@/lib/format";
+import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import {
   TaskPriorityBadge,
@@ -40,9 +42,9 @@ export default async function AdminDashboardPage() {
 
   const [
     { data: members },
-    { data: projects },
-    { data: tasks },
-    { data: pendingSubmissions },
+    { count: activeProjectCount },
+    { data: tasks, count: totalTaskCount },
+    { data: pendingSubmissions, count: pendingSubmissionCount },
     { data: pendingExtensions },
     { data: pendingCancellations },
   ] = await Promise.all([
@@ -52,16 +54,22 @@ export default async function AdminDashboardPage() {
       .eq("company_id", ctx.company.id),
     supabase
       .from("projects")
-      .select("id, name, status")
-      .eq("company_id", ctx.company.id),
+      .select("*", { count: "exact", head: true })
+      .eq("company_id", ctx.company.id)
+      .neq("status", "archived"),
     supabase
       .from("tasks")
-      .select("id, title, assigned_to, project_id, priority, status, deadline")
+      .select("id, title, assigned_to, project_id, priority, status, deadline", {
+        count: "exact",
+      })
       .eq("company_id", ctx.company.id)
-      .order("deadline", { ascending: true }),
+      .order("deadline", { ascending: true })
+      .limit(1000),
     supabase
       .from("task_submissions")
-      .select("id, task_id, submitted_by, version, drive_url, submitted_at")
+      .select("id, task_id, submitted_by, version, drive_url, submitted_at", {
+        count: "exact",
+      })
       .eq("company_id", ctx.company.id)
       .eq("review_status", "pending")
       .order("submitted_at", { ascending: false })
@@ -70,29 +78,55 @@ export default async function AdminDashboardPage() {
       .from("extension_requests")
       .select("id, task_id, requested_by, requested_deadline, reason")
       .eq("company_id", ctx.company.id)
-      .eq("status", "pending"),
+      .eq("status", "pending")
+      .limit(10),
     supabase
       .from("cancellation_requests")
       .select("id, task_id, requested_by, reason")
       .eq("company_id", ctx.company.id)
-      .eq("status", "pending"),
+      .eq("status", "pending")
+      .limit(10),
   ]);
 
   const allMembers = members ?? [];
-  const allProjects = projects ?? [];
   const allTasks = tasks ?? [];
 
   const totalEmployees = allMembers.filter((m) => m.status !== "suspended").length;
-  const totalProjects = allProjects.filter((p) => p.status !== "archived").length;
-  const totalTasks = allTasks.length;
-  const completedTasks = allTasks.filter((t) => t.status === "approved").length;
-  const pendingTasks = allTasks.filter((t) =>
-    ["draft", "assigned", "in_progress", "changes_requested"].includes(t.status)
-  ).length;
-  const overdueTasks = allTasks.filter((t) =>
-    isTaskOverdue(t.deadline, t.status as TaskStatus)
-  ).length;
-  const pendingApprovals = (pendingSubmissions ?? []).length;
+  const totalProjects = activeProjectCount ?? 0;
+  const totalTasks = totalTaskCount ?? allTasks.length;
+
+  // Single-pass O(T) calculation for company KPIs + per-worker metrics
+  let completedTasks = 0;
+  let pendingTasks = 0;
+  let overdueTasks = 0;
+  const statsByUser = new Map<
+    string,
+    { total: number; approved: number; inReview: number; overdue: number }
+  >();
+
+  const now = new Date();
+  for (const t of allTasks) {
+    const overdue = isTaskOverdue(t.deadline, t.status as TaskStatus, now);
+    if (t.status === "approved") completedTasks += 1;
+    if (["draft", "assigned", "in_progress", "changes_requested"].includes(t.status)) {
+      pendingTasks += 1;
+    }
+    if (overdue) overdueTasks += 1;
+
+    const bucket = statsByUser.get(t.assigned_to) ?? {
+      total: 0,
+      approved: 0,
+      inReview: 0,
+      overdue: 0,
+    };
+    bucket.total += 1;
+    if (t.status === "approved") bucket.approved += 1;
+    if (t.status === "submitted") bucket.inReview += 1;
+    if (overdue) bucket.overdue += 1;
+    statsByUser.set(t.assigned_to, bucket);
+  }
+
+  const pendingApprovals = pendingSubmissionCount ?? (pendingSubmissions ?? []).length;
 
   const memberByUserId = new Map(
     allMembers
@@ -101,57 +135,91 @@ export default async function AdminDashboardPage() {
   );
   const taskById = new Map(allTasks.map((t) => [t.id, t]));
 
-  // Employee performance summary derived directly from tasks
   const workerPerformance = allMembers
     .filter((m) => m.user_id && m.status === "active")
     .map((m) => {
-      const assigned = allTasks.filter((t) => t.assigned_to === m.user_id);
-      const approved = assigned.filter((t) => t.status === "approved").length;
-      const inReview = assigned.filter((t) => t.status === "submitted").length;
-      const overdue = assigned.filter((t) =>
-        isTaskOverdue(t.deadline, t.status as TaskStatus)
-      ).length;
-      return {
-        member: m,
-        total: assigned.length,
-        approved,
-        inReview,
-        overdue,
+      const s = statsByUser.get(m.user_id as string) ?? {
+        total: 0,
+        approved: 0,
+        inReview: 0,
+        overdue: 0,
       };
+      return { member: m, ...s };
     })
     .sort((a, b) => b.total - a.total);
 
+  const activeUpcoming = allTasks
+    .filter((t) => !["approved", "cancelled"].includes(t.status))
+    .slice(0, 6);
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">
-            Admin Operations Dashboard
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            Live allocation metrics, submission queue, and workforce delivery
-            status for {ctx.company.name}.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/admin/tasks?new=1"
-            className="inline-flex h-8 items-center rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-          >
-            Allocate Task
-          </Link>
-          <Link
-            href="/admin/submissions"
-            className="inline-flex h-8 items-center rounded-lg border border-border bg-background px-3 text-xs font-medium hover:bg-muted"
-          >
-            Review Queue ({pendingApprovals})
-          </Link>
-        </div>
+      <PageHeader
+        title="Admin Operations Dashboard"
+        description={`Live allocation metrics, submission queue, and workforce delivery health for ${ctx.company.name}.`}
+        actions={
+          <>
+            <Link
+              href="/admin/tasks/bulk"
+              className="inline-flex h-8 items-center rounded-lg border border-border bg-background px-3 text-xs font-medium hover:bg-muted"
+            >
+              Bulk Import
+            </Link>
+            <Link
+              href="/admin/submissions"
+              className="inline-flex h-8 items-center rounded-lg border border-border bg-background px-3 text-xs font-medium hover:bg-muted"
+            >
+              Review Queue ({pendingApprovals})
+            </Link>
+            <Link
+              href="/admin/tasks?new=1"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            >
+              <Plus className="size-3.5" />
+              Allocate Task
+            </Link>
+          </>
+        }
+      />
+
+      {/* Primary KPI Grid (Balanced 4-col responsive layout) */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          label="Assigned Tasks"
+          value={totalTasks}
+          hint={`${completedTasks} completed`}
+          icon={<ListTodo className="size-4" />}
+          href="/admin/tasks"
+        />
+        <StatCard
+          label="Pending Work"
+          value={pendingTasks}
+          hint="Active deliverables"
+          icon={<Clock className="size-4" />}
+          href="/admin/tasks"
+        />
+        <StatCard
+          label="Pending Approvals"
+          value={pendingApprovals}
+          tone={pendingApprovals > 0 ? "warning" : "default"}
+          hint="Drive review queue"
+          icon={<ClipboardCheck className="size-4" />}
+          href="/admin/submissions"
+        />
+        <StatCard
+          label="Overdue Tasks"
+          value={overdueTasks}
+          tone={overdueTasks > 0 ? "danger" : "default"}
+          hint={overdueTasks > 0 ? "Needs attention" : "On schedule"}
+          icon={<AlertTriangle className="size-4" />}
+          href="/admin/tasks?filter=overdue"
+        />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+      {/* Workforce & Capacity Snapshot */}
+      <div className="grid gap-4 sm:grid-cols-3">
         <StatCard
-          label="Employees"
+          label="Active Workforce"
           value={totalEmployees}
           icon={<Users className="size-4" />}
           href="/admin/employees"
@@ -163,35 +231,16 @@ export default async function AdminDashboardPage() {
           href="/admin/projects"
         />
         <StatCard
-          label="Assigned Tasks"
-          value={totalTasks}
-          icon={<ListTodo className="size-4" />}
-          href="/admin/tasks"
-        />
-        <StatCard
-          label="Pending Work"
-          value={pendingTasks}
-          icon={<Clock className="size-4" />}
-          href="/admin/tasks"
-        />
-        <StatCard
-          label="Completed"
+          label="Completed Tasks"
           value={completedTasks}
           tone="success"
+          hint={
+            totalTasks > 0
+              ? `${Math.round((completedTasks / totalTasks) * 100)}% overall`
+              : undefined
+          }
           icon={<CheckCircle2 className="size-4" />}
-        />
-        <StatCard
-          label="Overdue"
-          value={overdueTasks}
-          tone={overdueTasks > 0 ? "danger" : "default"}
-          icon={<AlertTriangle className="size-4" />}
-        />
-        <StatCard
-          label="Pending Approvals"
-          value={pendingApprovals}
-          tone={pendingApprovals > 0 ? "warning" : "default"}
-          icon={<ClipboardCheck className="size-4" />}
-          href="/admin/submissions"
+          href="/admin/reports"
         />
       </div>
 
@@ -275,7 +324,7 @@ export default async function AdminDashboardPage() {
                     <Link
                       key={ext.id}
                       href={`/admin/tasks/${ext.task_id}`}
-                      className="flex items-center justify-between rounded-lg border border-border p-3 hover:bg-muted/40"
+                      className="flex items-center justify-between rounded-lg border border-border p-3 transition-colors hover:bg-muted/40"
                     >
                       <div className="min-w-0">
                         <p className="truncate text-xs font-semibold">
@@ -302,7 +351,7 @@ export default async function AdminDashboardPage() {
                     <Link
                       key={can.id}
                       href={`/admin/tasks/${can.task_id}`}
-                      className="flex items-center justify-between rounded-lg border border-border p-3 hover:bg-muted/40"
+                      className="flex items-center justify-between rounded-lg border border-border p-3 transition-colors hover:bg-muted/40"
                     >
                       <div className="min-w-0">
                         <p className="truncate text-xs font-semibold">
@@ -325,12 +374,20 @@ export default async function AdminDashboardPage() {
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>Employee Performance Overview</CardTitle>
-          <CardDescription>
-            Live breakdown of allocated, approved, in-review, and overdue tasks
-            per active member.
-          </CardDescription>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div>
+            <CardTitle>Employee Workload &amp; Performance</CardTitle>
+            <CardDescription>
+              Completion rate, pending review queue, and overdue tasks per active
+              member.
+            </CardDescription>
+          </div>
+          <Link
+            href="/admin/reports"
+            className="text-xs font-medium hover:underline"
+          >
+            Full analytics
+          </Link>
         </CardHeader>
         <CardContent className="p-0">
           <Table>
@@ -338,7 +395,7 @@ export default async function AdminDashboardPage() {
               <TableRow>
                 <TableHead>Employee</TableHead>
                 <TableHead>ID</TableHead>
-                <TableHead>Role</TableHead>
+                <TableHead>Completion</TableHead>
                 <TableHead className="text-right">Assigned</TableHead>
                 <TableHead className="text-right">Pending Review</TableHead>
                 <TableHead className="text-right">Approved</TableHead>
@@ -357,36 +414,52 @@ export default async function AdminDashboardPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                workerPerformance.map((row) => (
-                  <TableRow key={row.member.id}>
-                    <TableCell className="font-medium">
-                      <Link
-                        href={`/admin/employees/${row.member.id}`}
-                        className="hover:underline"
-                      >
-                        {row.member.full_name}
-                      </Link>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground">
-                      {row.member.employee_code}
-                    </TableCell>
-                    <TableCell className="text-xs capitalize text-muted-foreground">
-                      {row.member.role.replace("_", " ")}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {row.total}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {row.inReview}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums text-emerald-600 dark:text-emerald-400">
-                      {row.approved}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums text-rose-600 dark:text-rose-400">
-                      {row.overdue}
-                    </TableCell>
-                  </TableRow>
-                ))
+                workerPerformance.slice(0, 12).map((row) => {
+                  const pct =
+                    row.total > 0
+                      ? Math.round((row.approved / row.total) * 100)
+                      : 0;
+                  return (
+                    <TableRow key={row.member.id}>
+                      <TableCell className="font-medium">
+                        <Link
+                          href={`/admin/employees/${row.member.id}`}
+                          className="hover:underline"
+                        >
+                          {row.member.full_name}
+                        </Link>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">
+                        {row.member.employee_code}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex w-28 items-center gap-2">
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                            <div
+                              className="h-full rounded-full bg-emerald-600 dark:bg-emerald-500"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <span className="w-8 text-right text-[11px] tabular-nums text-muted-foreground">
+                            {pct}%
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {row.total}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {row.inReview}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums text-emerald-600 dark:text-emerald-400">
+                        {row.approved}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums text-rose-600 dark:text-rose-400">
+                        {row.overdue}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
               )}
             </TableBody>
           </Table>
@@ -396,9 +469,9 @@ export default async function AdminDashboardPage() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
-            <CardTitle>Upcoming &amp; Active Deadlines</CardTitle>
+            <CardTitle>Upcoming &amp; Urgent Deadlines</CardTitle>
             <CardDescription>
-              Next tasks approaching deadline across the company.
+              Next uncompleted tasks approaching deadline across the company.
             </CardDescription>
           </div>
           <Link
@@ -420,17 +493,17 @@ export default async function AdminDashboardPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {allTasks.slice(0, 6).length === 0 ? (
+              {activeUpcoming.length === 0 ? (
                 <TableRow>
                   <TableCell
                     colSpan={5}
                     className="h-20 text-center text-xs text-muted-foreground"
                   >
-                    No tasks created yet.
+                    All current allocations are complete.
                   </TableCell>
                 </TableRow>
               ) : (
-                allTasks.slice(0, 6).map((task) => {
+                activeUpcoming.map((task) => {
                   const assignee = memberByUserId.get(task.assigned_to);
                   return (
                     <TableRow key={task.id}>
@@ -455,11 +528,12 @@ export default async function AdminDashboardPage() {
                           status={task.status as TaskStatus}
                           isOverdue={isTaskOverdue(
                             task.deadline,
-                            task.status as TaskStatus
+                            task.status as TaskStatus,
+                            now
                           )}
                         />
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
+                      <TableCell className="text-xs whitespace-nowrap text-muted-foreground">
                         {formatDateTime(task.deadline, ctx.company.timezone)}
                       </TableCell>
                     </TableRow>

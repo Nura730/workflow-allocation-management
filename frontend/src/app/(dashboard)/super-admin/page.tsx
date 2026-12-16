@@ -3,11 +3,13 @@ import {
   Activity,
   CheckSquare,
   FolderKanban,
+  KeyRound,
   ShieldCheck,
   Users,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
+import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import {
   Card,
@@ -29,6 +31,7 @@ export default async function SuperAdminPage() {
     { count: projectCount },
     { count: taskCount },
     { data: recentAudits },
+    { data: recentLogins },
   ] = await Promise.all([
     supabase
       .from("company_members")
@@ -49,46 +52,48 @@ export default async function SuperAdminPage() {
       .eq("company_id", ctx.company.id)
       .order("created_at", { ascending: false })
       .limit(8),
+    supabase
+      .from("login_activity")
+      .select("id, event_type, ip_address, created_at")
+      .eq("company_id", ctx.company.id)
+      .order("created_at", { ascending: false })
+      .limit(6),
   ]);
 
   const allMembers = members ?? [];
   const admins = allMembers.filter(
     (m) => m.role === "super_admin" || m.role === "admin"
   );
+  const suspendedCount = allMembers.filter((m) => m.status === "suspended").length;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">
-            Super Admin Console
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            Company-wide governance, administrator oversight, and security
-            configuration for {ctx.company.name}.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link
-            href="/admin"
-            className="inline-flex h-8 items-center rounded-lg border border-border bg-background px-3 text-xs font-medium hover:bg-muted"
-          >
-            Open Operations Desk
-          </Link>
-          <Link
-            href="/super-admin/audit"
-            className="inline-flex h-8 items-center rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-          >
-            View Audit Logs
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        title="Super Admin Console"
+        description={`Company governance, administrator oversight, and security configuration for ${ctx.company.name}.`}
+        actions={
+          <>
+            <Link
+              href="/admin"
+              className="inline-flex h-8 items-center rounded-lg border border-border bg-background px-3 text-xs font-medium hover:bg-muted"
+            >
+              Open Operations Desk
+            </Link>
+            <Link
+              href="/super-admin/audit"
+              className="inline-flex h-8 items-center rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            >
+              View Audit Logs
+            </Link>
+          </>
+        }
+      />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="Total Members"
           value={allMembers.length}
-          hint={`${admins.length} admins`}
+          hint={`${admins.length} admins · ${suspendedCount} suspended`}
           icon={<Users className="size-4" />}
           href="/admin/employees"
         />
@@ -161,49 +166,99 @@ export default async function SuperAdminPage() {
         </Card>
       </div>
 
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle>Recent Audit Events</CardTitle>
-            <CardDescription>
-              Immutable trail of administrative and security events.
-            </CardDescription>
-          </div>
-          <Link
-            href="/super-admin/audit"
-            className="text-xs font-medium text-foreground hover:underline"
-          >
-            Full log
-          </Link>
-        </CardHeader>
-        <CardContent>
-          {(recentAudits ?? []).length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              No audit events recorded yet.
-            </p>
-          ) : (
-            <div className="divide-y divide-border">
-              {(recentAudits ?? []).map((evt) => (
-                <div
-                  key={evt.id}
-                  className="flex items-center justify-between py-2.5 text-xs"
-                >
-                  <div className="flex items-center gap-2">
-                    <Activity className="size-3.5 text-muted-foreground" />
-                    <span className="font-mono font-medium">{evt.action}</span>
-                    <span className="text-muted-foreground">
-                      ({evt.target_type})
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle>Recent Audit Events</CardTitle>
+              <CardDescription>
+                Immutable trail of administrative and security events.
+              </CardDescription>
+            </div>
+            <Link
+              href="/super-admin/audit"
+              className="text-xs font-medium text-foreground hover:underline"
+            >
+              Full log
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {(recentAudits ?? []).length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No audit events recorded yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-border">
+                {(recentAudits ?? []).map((evt) => (
+                  <div
+                    key={evt.id}
+                    className="flex items-center justify-between gap-2 py-2.5 text-xs"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Activity className="size-3.5 shrink-0 text-muted-foreground" />
+                      <span className="truncate font-mono font-medium">
+                        {evt.action}
+                      </span>
+                      <span className="shrink-0 text-muted-foreground">
+                        ({evt.target_type})
+                      </span>
+                    </div>
+                    <span className="shrink-0 text-muted-foreground">
+                      {formatDateTime(evt.created_at, ctx.company.timezone)}
                     </span>
                   </div>
-                  <span className="text-muted-foreground">
-                    {formatDateTime(evt.created_at, ctx.company.timezone)}
-                  </span>
-                </div>
-              ))}
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle>Recent Login Activity</CardTitle>
+              <CardDescription>Latest authentication sign-ins.</CardDescription>
             </div>
-          )}
-        </CardContent>
-      </Card>
+            <Link
+              href="/super-admin/audit"
+              className="text-xs font-medium text-foreground hover:underline"
+            >
+              Inspect
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {(recentLogins ?? []).length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No recent login events recorded.
+              </p>
+            ) : (
+              <div className="divide-y divide-border">
+                {(recentLogins ?? []).map((log) => (
+                  <div
+                    key={log.id}
+                    className="flex items-center justify-between gap-2 py-2.5 text-xs"
+                  >
+                    <div className="flex items-center gap-2">
+                      <KeyRound className="size-3.5 shrink-0 text-muted-foreground" />
+                      <span className="font-mono font-medium">
+                        {log.event_type}
+                      </span>
+                      {log.ip_address ? (
+                        <span className="text-muted-foreground">
+                          · {log.ip_address}
+                        </span>
+                      ) : null}
+                    </div>
+                    <span className="shrink-0 text-muted-foreground">
+                      {formatDateTime(log.created_at, ctx.company.timezone)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

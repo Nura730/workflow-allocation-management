@@ -123,8 +123,9 @@ export async function updateScheduleStatusAction(formData: FormData) {
 }
 
 export async function runDueSchedulesManualAction(
-  _prev: ActionState
+  prevState: ActionState
 ): Promise<ActionState> {
+  void prevState;
   const ctx = await requireRole(["super_admin", "admin"]);
   const supabase = await createClient();
 

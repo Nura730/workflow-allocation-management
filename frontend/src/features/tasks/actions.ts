@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireAuthContext, requireRole } from "@/lib/auth/session";
 import { canWorkerTransitionTask, isAdminRole } from "@/lib/permissions/roles";
 import {
+  bulkUpdateTasksSchema,
   cancellationRequestSchema,
   createTaskSchema,
   extensionRequestSchema,
@@ -736,4 +737,63 @@ export async function markAllNotificationsReadAction() {
     .eq("is_read", false);
   revalidatePath("/admin/notifications");
   revalidatePath("/worker/notifications");
+}
+
+export async function bulkUpdateTasksAction(input: {
+  taskIds: string[];
+  priority?: string;
+  status?: string;
+}): Promise<ActionState> {
+  const ctx = await requireRole(["super_admin", "admin"]);
+
+  const parsed = bulkUpdateTasksSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid bulk update." };
+  }
+
+  const patch: Record<string, unknown> = {};
+  if (parsed.data.priority) patch.priority = parsed.data.priority;
+  if (parsed.data.status) {
+    patch.status = parsed.data.status;
+    if (parsed.data.status === "cancelled") {
+      patch.cancelled_at = new Date().toISOString();
+    } else if (parsed.data.status === "approved") {
+      patch.approved_at = new Date().toISOString();
+    }
+  }
+
+  const supabase = await createClient();
+  const { data: updated, error } = await supabase
+    .from("tasks")
+    .update(patch)
+    .in("id", parsed.data.taskIds)
+    .eq("company_id", ctx.company.id)
+    .select("id");
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  const updatedCount = updated?.length ?? 0;
+
+  await supabase.from("audit_events").insert({
+    company_id: ctx.company.id,
+    actor_id: ctx.userId,
+    action: "task.bulk_updated",
+    target_type: "task",
+    after_data: {
+      count: updatedCount,
+      task_ids: parsed.data.taskIds,
+      patch,
+    },
+  });
+
+  revalidatePath("/admin/tasks");
+  revalidatePath("/admin");
+  revalidatePath("/worker");
+  revalidatePath("/worker/tasks");
+
+  return {
+    success: `Updated ${updatedCount} task${updatedCount === 1 ? "" : "s"}.`,
+  };
 }

@@ -38,6 +38,33 @@ export function formatDateOnly(
   }).format(date);
 }
 
+/**
+ * Returns YYYY-MM-DD in the supplied IANA timezone (e.g. "Asia/Kolkata")
+ * so calendars and "Due Today" buckets match company local dates instead of UTC.
+ */
+export function getZonedDateKey(
+  input: string | Date,
+  timezone: string = "Asia/Kolkata"
+): string {
+  const date = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(date.getTime())) return "";
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(date);
+    const y = parts.find((p) => p.type === "year")?.value ?? "";
+    const m = parts.find((p) => p.type === "month")?.value ?? "";
+    const d = parts.find((p) => p.type === "day")?.value ?? "";
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {
+    // Fallback below if invalid timezone
+  }
+  return date.toISOString().slice(0, 10);
+}
+
 export const TASK_STATUS_META: Record<
   TaskStatus,
   { label: string; className: string }

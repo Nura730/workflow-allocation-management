@@ -46,17 +46,33 @@ export default async function AdminProjectsPage() {
       .map((m) => [m.user_id as string, m.full_name])
   );
 
+  // Single-pass O(T) aggregation avoids O(P * T) filtering across project lists
+  const taskStatsByProject = new Map<
+    string,
+    { total: number; approved: number }
+  >();
+  for (const t of taskList) {
+    if (!t.project_id) continue;
+    const stats = taskStatsByProject.get(t.project_id) ?? {
+      total: 0,
+      approved: 0,
+    };
+    stats.total += 1;
+    if (t.status === "approved") stats.approved += 1;
+    taskStatsByProject.set(t.project_id, stats);
+  }
+
   const projectRows: ProjectSummaryRow[] = ((projects as Project[]) ?? []).map(
     (p) => {
-      const pTasks = taskList.filter((t) => t.project_id === p.id);
+      const stats = taskStatsByProject.get(p.id) ?? { total: 0, approved: 0 };
       return {
         ...p,
         clientName: p.client_id ? (clientMap.get(p.client_id) ?? "—") : "Internal",
         managerName: p.manager_id
           ? (managerMap.get(p.manager_id) ?? "Unassigned")
           : "Unassigned",
-        totalTasks: pTasks.length,
-        approvedTasks: pTasks.filter((t) => t.status === "approved").length,
+        totalTasks: stats.total,
+        approvedTasks: stats.approved,
       };
     }
   );

@@ -65,13 +65,23 @@ export default async function EmployeeDetailPage({
   const { data: tasks } = typedMember.user_id
     ? await supabase
         .from("tasks")
-        .select("*")
+        .select("id, title, priority, status, deadline")
         .eq("company_id", ctx.company.id)
         .eq("assigned_to", typedMember.user_id)
         .order("deadline", { ascending: false })
-    : { data: [] as Task[] };
+        .limit(100)
+    : {
+        data: [] as Pick<
+          Task,
+          "id" | "title" | "priority" | "status" | "deadline"
+        >[],
+      };
 
-  const taskList = (tasks as Task[]) ?? [];
+  const taskList =
+    (tasks as Pick<
+      Task,
+      "id" | "title" | "priority" | "status" | "deadline"
+    >[]) ?? [];
   const canEdit = canManageMemberRole(ctx.role, typedMember.role as UserRole);
 
   return (

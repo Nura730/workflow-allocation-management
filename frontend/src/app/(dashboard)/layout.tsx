@@ -1,18 +1,23 @@
 import { Suspense, type ReactNode } from "react";
+import { Bell } from "lucide-react";
 import { AppShell } from "@/components/layouts/app-shell";
-import { createClient } from "@/lib/supabase/server";
+import { NotificationBellServer } from "@/components/layouts/notification-bell-server";
 import { requireAuthContext } from "@/lib/auth/session";
 import { signOutAction, switchLanguageAction } from "@/features/auth/actions";
 
+function NotificationBellFallback() {
+  return (
+    <span
+      className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground opacity-60"
+      aria-label="Loading notifications"
+    >
+      <Bell className="size-4" />
+    </span>
+  );
+}
+
 async function DashboardShellGate({ children }: { children: ReactNode }) {
   const ctx = await requireAuthContext();
-  const supabase = await createClient();
-
-  const { count: unreadCount } = await supabase
-    .from("notifications")
-    .select("*", { count: "exact", head: true })
-    .eq("user_id", ctx.userId)
-    .eq("is_read", false);
 
   return (
     <AppShell
@@ -22,9 +27,17 @@ async function DashboardShellGate({ children }: { children: ReactNode }) {
       employeeCode={ctx.member.employee_code}
       role={ctx.role}
       language={ctx.language}
-      unreadNotifications={unreadCount ?? 0}
       onSignOut={signOutAction}
       onSwitchLanguage={switchLanguageAction}
+      notificationSlot={
+        <Suspense fallback={<NotificationBellFallback />}>
+          <NotificationBellServer
+            userId={ctx.userId}
+            role={ctx.role}
+            timezone={ctx.company.timezone}
+          />
+        </Suspense>
+      }
     >
       {children}
     </AppShell>

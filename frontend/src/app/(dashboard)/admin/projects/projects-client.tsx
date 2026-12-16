@@ -9,14 +9,17 @@ import {
 } from "@/features/projects/actions";
 import type { ActionState } from "@/features/auth/actions";
 import { formatDateOnly } from "@/lib/format";
+import { PageHeader } from "@/components/shared/page-header";
 import { ProjectStatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert } from "@/components/ui/alert";
 import { Modal } from "@/components/ui/modal";
+import { useToast } from "@/components/ui/toast";
 import {
   Card,
   CardContent,
@@ -41,8 +44,6 @@ export interface ProjectSummaryRow extends Project {
   approvedTasks: number;
 }
 
-const initialState: ActionState = {};
-
 export function ProjectsClient({
   projects,
   clients,
@@ -54,18 +55,74 @@ export function ProjectsClient({
   managers: CompanyMember[];
   timezone: string;
 }) {
+  const toast = useToast();
   const [projectOpen, setProjectOpen] = React.useState(false);
   const [clientOpen, setClientOpen] = React.useState(false);
   const [statusFilter, setStatusFilter] = React.useState("all");
+  const [archiveTarget, setArchiveTarget] = React.useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [archivePending, setArchivePending] = React.useState(false);
+  const [projState, setProjState] = React.useState<ActionState>({});
+  const [projPending, setProjPending] = React.useState(false);
+  const [cliState, setCliState] = React.useState<ActionState>({});
+  const [cliPending, setCliPending] = React.useState(false);
 
-  const [projState, projAction, projPending] = React.useActionState(
-    createProjectAction,
-    initialState
-  );
-  const [cliState, cliAction, cliPending] = React.useActionState(
-    createClientAction,
-    initialState
-  );
+  async function handleCreateProject(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formEl = e.currentTarget;
+    const fd = new FormData(formEl);
+    setProjPending(true);
+    try {
+      const res = await createProjectAction({}, fd);
+      setProjState(res);
+      if (res.success) {
+        toast.success("Project created", res.success);
+        formEl.reset();
+        setProjectOpen(false);
+      } else if (res.error) {
+        toast.error("Could not create project", res.error);
+      }
+    } finally {
+      setProjPending(false);
+    }
+  }
+
+  async function handleCreateClient(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formEl = e.currentTarget;
+    const fd = new FormData(formEl);
+    setCliPending(true);
+    try {
+      const res = await createClientAction({}, fd);
+      setCliState(res);
+      if (res.success) {
+        toast.success("Client added", res.success);
+        formEl.reset();
+        setClientOpen(false);
+      } else if (res.error) {
+        toast.error("Could not add client", res.error);
+      }
+    } finally {
+      setCliPending(false);
+    }
+  }
+
+  async function handleConfirmArchive() {
+    if (!archiveTarget) return;
+    setArchivePending(true);
+    try {
+      const fd = new FormData();
+      fd.set("projectId", archiveTarget.id);
+      fd.set("status", "archived");
+      await updateProjectStatusAction(fd);
+      toast.success("Project archived", `"${archiveTarget.name}" moved to archive.`);
+      setArchiveTarget(null);
+    } finally {
+      setArchivePending(false);
+    }
+  }
 
   const visibleProjects = React.useMemo(
     () =>
@@ -77,36 +134,35 @@ export function ProjectsClient({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">
-            Projects &amp; Clients
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            Organize allocations under clients, assign managers, and monitor
-            completion progress.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setClientOpen(true)}
-          >
-            <Building2 className="size-3.5" />
-            Add Client
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => setProjectOpen(true)}
-          >
-            <FolderPlus className="size-3.5" />
-            New Project
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Projects & Clients"
+        description="Organize allocations under clients, assign managers, and monitor completion progress."
+        breadcrumbs={[
+          { label: "Operations", href: "/admin" },
+          { label: "Projects & Clients" },
+        ]}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setClientOpen(true)}
+            >
+              <Building2 className="size-3.5" />
+              Add Client
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setProjectOpen(true)}
+            >
+              <FolderPlus className="size-3.5" />
+              New Project
+            </Button>
+          </>
+        }
+      />
 
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -211,11 +267,12 @@ export function ProjectsClient({
                                 Complete
                               </Button>
                               <Button
-                                type="submit"
-                                name="status"
-                                value="archived"
+                                type="button"
                                 variant="ghost"
                                 size="xs"
+                                onClick={() =>
+                                  setArchiveTarget({ id: p.id, name: p.name })
+                                }
                               >
                                 Archive
                               </Button>
@@ -294,7 +351,7 @@ export function ProjectsClient({
         title="New Project"
         description="Create a project and optionally assign a client and manager."
       >
-        <form action={projAction} className="space-y-3.5">
+        <form onSubmit={handleCreateProject} className="space-y-3.5">
           {projState.error ? (
             <Alert variant="destructive">{projState.error}</Alert>
           ) : null}
@@ -352,7 +409,7 @@ export function ProjectsClient({
             >
               Close
             </Button>
-            <Button type="submit" disabled={projPending}>
+            <Button type="submit" loading={projPending}>
               {projPending ? "Creating..." : "Create Project"}
             </Button>
           </div>
@@ -365,7 +422,7 @@ export function ProjectsClient({
         title="Add Client"
         description="Register a client organization."
       >
-        <form action={cliAction} className="space-y-3.5">
+        <form onSubmit={handleCreateClient} className="space-y-3.5">
           {cliState.error ? (
             <Alert variant="destructive">{cliState.error}</Alert>
           ) : null}
@@ -400,12 +457,22 @@ export function ProjectsClient({
             >
               Close
             </Button>
-            <Button type="submit" disabled={cliPending}>
+            <Button type="submit" loading={cliPending}>
               {cliPending ? "Saving..." : "Add Client"}
             </Button>
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(archiveTarget)}
+        onClose={() => setArchiveTarget(null)}
+        onConfirm={handleConfirmArchive}
+        loading={archivePending}
+        title={`Archive project "${archiveTarget?.name ?? ""}"?`}
+        description="Archived projects are hidden from active task assignment dropdowns. Existing task history remains preserved."
+        confirmLabel="Archive Project"
+      />
     </div>
   );
 }

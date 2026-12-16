@@ -37,41 +37,47 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
     return null;
   }
 
-  const [{ data: profile }, { data: initialMembers }, { data: aalData }] =
-    await Promise.all([
-      supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
-      supabase
-        .from("company_members")
-        .select("*, department:departments(*)")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: true })
-        .limit(1),
-      supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
-    ]);
+  const [{ data: profile }, { data: initialMembers }] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+    supabase
+      .from("company_members")
+      .select("*, department:departments(*), company:companies(*)")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: true })
+      .limit(1),
+  ]);
 
-  let member = (initialMembers?.[0] as CompanyMember | undefined) ?? null;
+  type MemberWithCompany = CompanyMember & { company?: Company | null };
+  let rawMember = (initialMembers?.[0] as MemberWithCompany | undefined) ?? null;
 
   // Auto-claim any pre-provisioned invited membership matching the signed-in email
-  if (!member) {
+  if (!rawMember) {
     await supabase.rpc("claim_pending_membership");
     const { data: claimedMembers } = await supabase
       .from("company_members")
-      .select("*, department:departments(*)")
+      .select("*, department:departments(*), company:companies(*)")
       .eq("user_id", user.id)
       .order("created_at", { ascending: true })
       .limit(1);
-    member = (claimedMembers?.[0] as CompanyMember | undefined) ?? null;
+    rawMember = (claimedMembers?.[0] as MemberWithCompany | undefined) ?? null;
   }
 
-  let company: Company | null = null;
-  if (member) {
+  let company: Company | null = rawMember?.company ?? null;
+  if (rawMember && !company) {
     const { data: companyData } = await supabase
       .from("companies")
       .select("*")
-      .eq("id", member.company_id)
+      .eq("id", rawMember.company_id)
       .maybeSingle();
     company = (companyData as Company | null) ?? null;
   }
+
+  const member: CompanyMember | null = rawMember
+    ? (({ company: _ignoredCompany, ...rest }) => {
+        void _ignoredCompany;
+        return rest as CompanyMember;
+      })(rawMember)
+    : null;
 
   const cookieStore = await cookies();
   const langCookie = cookieStore.get("wf_lang")?.value;
@@ -85,18 +91,23 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
           : "en";
 
   const role = member?.role ?? null;
-  const aal =
-    aalData?.currentLevel === "aal2"
-      ? "aal2"
-      : aalData?.currentLevel === "aal1"
-        ? "aal1"
-        : null;
-
-  const mfaRequired = Boolean(
-    company?.require_admin_mfa &&
-      (role === "super_admin" || role === "admin") &&
-      aal !== "aal2"
+  const needsMfaCheck = Boolean(
+    company?.require_admin_mfa && (role === "super_admin" || role === "admin")
   );
+
+  let aal: "aal1" | "aal2" | null = null;
+  if (needsMfaCheck) {
+    const { data: aalData } =
+      await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    aal =
+      aalData?.currentLevel === "aal2"
+        ? "aal2"
+        : aalData?.currentLevel === "aal1"
+          ? "aal1"
+          : null;
+  }
+
+  const mfaRequired = Boolean(needsMfaCheck && aal !== "aal2");
 
   return {
     userId: user.id,

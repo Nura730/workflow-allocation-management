@@ -11,17 +11,18 @@ import {
 } from "@/features/employees/actions";
 import type { ActionState } from "@/features/auth/actions";
 import { DataTable } from "@/components/shared/data-table";
+import { PageHeader } from "@/components/shared/page-header";
 import { MemberStatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert } from "@/components/ui/alert";
 import { Modal } from "@/components/ui/modal";
+import { useToast } from "@/components/ui/toast";
 import type { CompanyMember, Department, UserRole } from "@/types/database";
-
-const initialState: ActionState = {};
 
 export function EmployeesClient({
   members,
@@ -36,19 +37,81 @@ export function EmployeesClient({
   currentUserId: string;
   hasServiceKey: boolean;
 }) {
+  const toast = useToast();
   const [createOpen, setCreateOpen] = React.useState(false);
   const [deptOpen, setDeptOpen] = React.useState(false);
   const [statusFilter, setStatusFilter] = React.useState<string>("all");
   const [roleFilter, setRoleFilter] = React.useState<string>("all");
+  const [confirmToggle, setConfirmToggle] = React.useState<{
+    memberId: string;
+    fullName: string;
+    nextStatus: "active" | "suspended";
+  } | null>(null);
+  const [togglePending, setTogglePending] = React.useState(false);
+  const [empState, setEmpState] = React.useState<ActionState>({});
+  const [empPending, setEmpPending] = React.useState(false);
+  const [deptState, setDeptState] = React.useState<ActionState>({});
+  const [deptPending, setDeptPending] = React.useState(false);
 
-  const [empState, empAction, empPending] = React.useActionState(
-    createEmployeeAction,
-    initialState
-  );
-  const [deptState, deptAction, deptPending] = React.useActionState(
-    createDepartmentAction,
-    initialState
-  );
+  async function handleCreateEmployee(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formEl = e.currentTarget;
+    const fd = new FormData(formEl);
+    setEmpPending(true);
+    try {
+      const res = await createEmployeeAction({}, fd);
+      setEmpState(res);
+      if (res.success) {
+        toast.success("Employee saved", res.success);
+        formEl.reset();
+        setCreateOpen(false);
+      } else if (res.error) {
+        toast.error("Could not create employee", res.error);
+      }
+    } finally {
+      setEmpPending(false);
+    }
+  }
+
+  async function handleCreateDepartment(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formEl = e.currentTarget;
+    const fd = new FormData(formEl);
+    setDeptPending(true);
+    try {
+      const res = await createDepartmentAction({}, fd);
+      setDeptState(res);
+      if (res.success) {
+        toast.success("Department added", res.success);
+        formEl.reset();
+        setDeptOpen(false);
+      } else if (res.error) {
+        toast.error("Could not create department", res.error);
+      }
+    } finally {
+      setDeptPending(false);
+    }
+  }
+
+  async function handleConfirmStatusToggle() {
+    if (!confirmToggle) return;
+    setTogglePending(true);
+    try {
+      const fd = new FormData();
+      fd.set("memberId", confirmToggle.memberId);
+      fd.set("nextStatus", confirmToggle.nextStatus);
+      await toggleEmployeeStatusAction(fd);
+      toast.success(
+        confirmToggle.nextStatus === "suspended"
+          ? "Employee suspended"
+          : "Employee activated",
+        `${confirmToggle.fullName} is now ${confirmToggle.nextStatus}.`
+      );
+      setConfirmToggle(null);
+    } finally {
+      setTogglePending(false);
+    }
+  }
 
   const filtered = React.useMemo(() => {
     return members.filter((m) => {
@@ -133,21 +196,20 @@ export function EmployeesClient({
                 Manage
               </Link>
               {canManage && !isSelf && m.status !== "invited" ? (
-                <form action={toggleEmployeeStatusAction}>
-                  <input type="hidden" name="memberId" value={m.id} />
-                  <input
-                    type="hidden"
-                    name="nextStatus"
-                    value={m.status === "active" ? "suspended" : "active"}
-                  />
-                  <Button
-                    type="submit"
-                    variant={m.status === "active" ? "destructive" : "outline"}
-                    size="xs"
-                  >
-                    {m.status === "active" ? "Suspend" : "Activate"}
-                  </Button>
-                </form>
+                <Button
+                  type="button"
+                  variant={m.status === "active" ? "destructive" : "outline"}
+                  size="xs"
+                  onClick={() =>
+                    setConfirmToggle({
+                      memberId: m.id,
+                      fullName: m.full_name,
+                      nextStatus: m.status === "active" ? "suspended" : "active",
+                    })
+                  }
+                >
+                  {m.status === "active" ? "Suspend" : "Activate"}
+                </Button>
               ) : null}
             </div>
           );
@@ -159,36 +221,35 @@ export function EmployeesClient({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">
-            Employee Management
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            Manage worker accounts, unique employee IDs, departments, and
-            account activation.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setDeptOpen(true)}
-          >
-            <Building className="size-3.5" />
-            Add Department
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => setCreateOpen(true)}
-          >
-            <UserPlus className="size-3.5" />
-            Add Employee
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Employee Management"
+        description="Manage worker accounts, unique employee IDs, departments, and account activation."
+        breadcrumbs={[
+          { label: "Operations", href: "/admin" },
+          { label: "Employees" },
+        ]}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDeptOpen(true)}
+            >
+              <Building className="size-3.5" />
+              Add Department
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setCreateOpen(true)}
+            >
+              <UserPlus className="size-3.5" />
+              Add Employee
+            </Button>
+          </>
+        }
+      />
 
       <DataTable
         columns={columns}
@@ -228,7 +289,7 @@ export function EmployeesClient({
         title="Add Employee"
         description="A unique Employee ID will be generated automatically."
       >
-        <form action={empAction} className="space-y-3.5">
+        <form onSubmit={handleCreateEmployee} className="space-y-3.5">
           {empState.error ? (
             <Alert variant="destructive">{empState.error}</Alert>
           ) : null}
@@ -327,7 +388,7 @@ export function EmployeesClient({
             >
               Close
             </Button>
-            <Button type="submit" disabled={empPending}>
+            <Button type="submit" loading={empPending}>
               {empPending ? "Creating..." : "Create Employee"}
             </Button>
           </div>
@@ -340,7 +401,7 @@ export function EmployeesClient({
         title="Add Department"
         description="Group employees by operational department."
       >
-        <form action={deptAction} className="space-y-3.5">
+        <form onSubmit={handleCreateDepartment} className="space-y-3.5">
           {deptState.error ? (
             <Alert variant="destructive">{deptState.error}</Alert>
           ) : null}
@@ -371,12 +432,33 @@ export function EmployeesClient({
             >
               Close
             </Button>
-            <Button type="submit" disabled={deptPending}>
+            <Button type="submit" loading={deptPending}>
               {deptPending ? "Saving..." : "Create Department"}
             </Button>
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(confirmToggle)}
+        onClose={() => setConfirmToggle(null)}
+        onConfirm={handleConfirmStatusToggle}
+        loading={togglePending}
+        tone={confirmToggle?.nextStatus === "suspended" ? "destructive" : "default"}
+        title={
+          confirmToggle?.nextStatus === "suspended"
+            ? `Suspend ${confirmToggle.fullName}?`
+            : `Activate ${confirmToggle?.fullName ?? "employee"}?`
+        }
+        description={
+          confirmToggle?.nextStatus === "suspended"
+            ? "Suspended employees lose access to the workspace and cannot submit or update tasks until reactivated."
+            : "Activating this account restores normal WorkFlow sign-in and task access."
+        }
+        confirmLabel={
+          confirmToggle?.nextStatus === "suspended" ? "Suspend Account" : "Activate Account"
+        }
+      />
     </div>
   );
 }

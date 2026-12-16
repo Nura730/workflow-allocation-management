@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardCheck,
   Clock,
   ExternalLink,
@@ -18,6 +20,8 @@ import {
   XCircle,
 } from "lucide-react";
 import { formatDateOnly, formatDateTime } from "@/lib/format";
+import { PageHeader } from "@/components/shared/page-header";
+import { useToast } from "@/components/ui/toast";
 import type {
   ComputedReportData,
   ReportClientInput,
@@ -74,6 +78,8 @@ const VIEW_TABS = [
 
 type ViewTabId = (typeof VIEW_TABS)[number]["id"];
 
+const REPORTS_PAGE_SIZE = 15;
+
 export function ReportsClient({
   data,
   filters,
@@ -89,8 +95,30 @@ export function ReportsClient({
   };
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [activeTab, setActiveTab] = React.useState<ViewTabId>("employee_performance");
   const [exportType, setExportType] = React.useState<ReportType>("employee_performance");
+  const [tablePage, setTablePage] = React.useState(0);
+
+  function switchTab(tab: ViewTabId) {
+    setActiveTab(tab);
+    setTablePage(0);
+  }
+
+  function paginateRows<T>(rows: T[]): {
+    slice: T[];
+    pageCount: number;
+    safePage: number;
+  } {
+    const pageCount = Math.max(1, Math.ceil(rows.length / REPORTS_PAGE_SIZE));
+    const safePage = Math.min(tablePage, pageCount - 1);
+    const start = safePage * REPORTS_PAGE_SIZE;
+    return {
+      slice: rows.slice(start, start + REPORTS_PAGE_SIZE),
+      pageCount,
+      safePage,
+    };
+  }
 
   function buildQueryString(nextFilters: ReportFilters): string {
     const params = new URLSearchParams();
@@ -133,46 +161,46 @@ export function ReportsClient({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">
-            Reports &amp; Analytics
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            Real-time operational analytics, employee delivery metrics, and
-            printable Excel/PDF exports for {data.companyName}.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            value={exportType}
-            onChange={(e) => setExportType(e.target.value as ReportType)}
-            className="h-9 w-60"
-            aria-label="Select report type to export"
-          >
-            {REPORT_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </Select>
-          <a
-            href={buildExportHref("excel")}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium hover:bg-muted"
-          >
-            <FileSpreadsheet className="size-3.5" />
-            Export Excel
-          </a>
-          <a
-            href={buildExportHref("pdf")}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-          >
-            <FileText className="size-3.5" />
-            Export PDF
-          </a>
-        </div>
-      </div>
+      <PageHeader
+        title="Reports & Analytics"
+        description={`Real-time operational analytics, employee delivery metrics, and printable Excel/PDF exports for ${data.companyName}.`}
+        breadcrumbs={[
+          { label: "Insights", href: "/admin" },
+          { label: "Reports & Analytics" },
+        ]}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={exportType}
+              onChange={(e) => setExportType(e.target.value as ReportType)}
+              className="h-9 w-56 sm:w-60"
+              aria-label="Select report type to export"
+            >
+              {REPORT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </Select>
+            <a
+              href={buildExportHref("excel")}
+              onClick={() => toast.info("Generating Excel export...")}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium hover:bg-muted"
+            >
+              <FileSpreadsheet className="size-3.5" />
+              Export Excel
+            </a>
+            <a
+              href={buildExportHref("pdf")}
+              onClick={() => toast.info("Generating PDF report...")}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            >
+              <FileText className="size-3.5" />
+              Export PDF
+            </a>
+          </div>
+        }
+      />
 
       {/* Filters */}
       <Card>
@@ -447,7 +475,7 @@ export function ReportsClient({
               type="button"
               size="sm"
               variant={activeTab === tab.id ? "default" : "outline"}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => switchTab(tab.id)}
             >
               {tab.label}
             </Button>
@@ -493,7 +521,7 @@ export function ReportsClient({
                       </TableCell>
                     </TableRow>
                   ) : (
-                    data.employeePerformance.map((emp) => (
+                    paginateRows(data.employeePerformance).slice.map((emp) => (
                       <TableRow key={emp.userId}>
                         <TableCell className="font-mono text-xs">
                           {emp.employeeCode}
@@ -572,7 +600,7 @@ export function ReportsClient({
                       </TableCell>
                     </TableRow>
                   ) : (
-                    data.projectProgress.map((p) => (
+                    paginateRows(data.projectProgress).slice.map((p) => (
                       <TableRow key={p.projectId}>
                         <TableCell className="font-medium">
                           {p.projectName}
@@ -641,7 +669,7 @@ export function ReportsClient({
                       </TableCell>
                     </TableRow>
                   ) : (
-                    data.taskRows.slice(0, 100).map((t) => (
+                    paginateRows(data.taskRows).slice.map((t) => (
                       <TableRow key={t.id}>
                         <TableCell className="font-medium">
                           <Link
@@ -713,7 +741,7 @@ export function ReportsClient({
                       </TableCell>
                     </TableRow>
                   ) : (
-                    data.overdueTaskRows.slice(0, 100).map((t) => (
+                    paginateRows(data.overdueTaskRows).slice.map((t) => (
                       <TableRow key={t.id}>
                         <TableCell className="font-medium">
                           <Link
@@ -787,7 +815,7 @@ export function ReportsClient({
                       </TableCell>
                     </TableRow>
                   ) : (
-                    data.submissionRows.slice(0, 100).map((s) => (
+                    paginateRows(data.submissionRows).slice.map((s) => (
                       <TableRow key={s.id}>
                         <TableCell className="font-medium">
                           <Link
@@ -841,6 +869,58 @@ export function ReportsClient({
             </CardContent>
           </Card>
         ) : null}
+
+        {(() => {
+          const totalForTab =
+            activeTab === "employee_performance"
+              ? data.employeePerformance.length
+              : activeTab === "project_progress"
+                ? data.projectProgress.length
+                : activeTab === "task_allocation"
+                  ? data.taskRows.length
+                  : activeTab === "overdue_tasks"
+                    ? data.overdueTaskRows.length
+                    : data.submissionRows.length;
+          const pageCount = Math.max(1, Math.ceil(totalForTab / REPORTS_PAGE_SIZE));
+          const safePage = Math.min(tablePage, pageCount - 1);
+          if (totalForTab <= REPORTS_PAGE_SIZE) return null;
+          return (
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>
+                Showing {safePage * REPORTS_PAGE_SIZE + 1}–
+                {Math.min((safePage + 1) * REPORTS_PAGE_SIZE, totalForTab)} of{" "}
+                {totalForTab} records
+              </span>
+              <div className="flex items-center gap-2">
+                <span>
+                  Page {safePage + 1} of {pageCount}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={safePage === 0}
+                  onClick={() => setTablePage((p) => Math.max(0, p - 1))}
+                >
+                  <ChevronLeft className="size-3.5" />
+                  Prev
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={safePage >= pageCount - 1}
+                  onClick={() =>
+                    setTablePage((p) => Math.min(pageCount - 1, p + 1))
+                  }
+                >
+                  Next
+                  <ChevronRight className="size-3.5" />
+                </Button>
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

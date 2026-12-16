@@ -45,13 +45,36 @@ test.describe("Public routes, Auth UI & Anonymous Security Gates", () => {
       page.getByRole("heading", { name: /Reset password/i })
     ).toBeVisible();
 
-    // Verify mobile viewport has no horizontal overflow
-    await page.setViewportSize({ width: 390, height: 844 });
+    // Verify zero horizontal overflow across all target desktop, tablet & mobile viewports
+    const viewports = [
+      { width: 360, height: 740 },
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+      { width: 1024, height: 768 },
+      { width: 1440, height: 900 },
+      { width: 1920, height: 1080 },
+    ];
+    for (const vp of viewports) {
+      await page.setViewportSize(vp);
+      await page.goto("/login");
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth
+      );
+      expect(overflow).toBe(false);
+    }
+
+    // Verify password visibility toggle & custom branded 404 recovery page
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/login");
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth
-    );
-    expect(overflow).toBe(false);
+    const passwordInput = page.getByLabel("Password");
+    await expect(passwordInput).toHaveAttribute("type", "password");
+    await page.getByRole("button", { name: "Toggle visibility" }).click();
+    await expect(passwordInput).toHaveAttribute("type", "text");
+
+    await page.goto("/route-does-not-exist-check");
+    await expect(
+      page.getByRole("heading", { name: /Page not found/i })
+    ).toBeVisible();
   });
 
   test("redirects anonymous users away from all protected routes", async ({
@@ -102,6 +125,14 @@ test.describe("Public routes, Auth UI & Anonymous Security Gates", () => {
 
     const cronRes = await request.get("/api/cron/recurring-tasks");
     expect([401, 500]).toContain(cronRes.status());
+
+    const searchRes = await request.get("/api/search?q=test");
+    expect(searchRes.status()).toBe(401);
+
+    const taskDetailRes = await request.get(
+      "/api/tasks/00000000-0000-0000-0000-000000000000"
+    );
+    expect(taskDetailRes.status()).toBe(401);
   });
 });
 

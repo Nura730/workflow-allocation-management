@@ -65,12 +65,12 @@ export default async function AdminTaskDetailPage({
       .maybeSingle(),
     supabase
       .from("company_members")
-      .select("*")
+      .select("id, user_id, full_name, employee_code, status")
       .eq("company_id", ctx.company.id)
       .order("full_name", { ascending: true }),
     supabase
       .from("projects")
-      .select("*")
+      .select("id, name, status")
       .eq("company_id", ctx.company.id)
       .order("name", { ascending: true }),
     supabase
@@ -78,31 +78,36 @@ export default async function AdminTaskDetailPage({
       .select("*")
       .eq("task_id", id)
       .eq("company_id", ctx.company.id)
-      .order("version", { ascending: false }),
+      .order("version", { ascending: false })
+      .limit(50),
     supabase
       .from("task_activity")
       .select("*")
       .eq("task_id", id)
       .eq("company_id", ctx.company.id)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .limit(50),
     supabase
       .from("extension_requests")
       .select("*")
       .eq("task_id", id)
       .eq("company_id", ctx.company.id)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .limit(25),
     supabase
       .from("cancellation_requests")
       .select("*")
       .eq("task_id", id)
       .eq("company_id", ctx.company.id)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .limit(25),
     supabase
       .from("task_comments")
       .select("*")
       .eq("task_id", id)
       .eq("company_id", ctx.company.id)
-      .order("created_at", { ascending: true }),
+      .order("created_at", { ascending: true })
+      .limit(100),
   ]);
 
   if (!task) notFound();

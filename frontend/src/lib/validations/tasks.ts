@@ -122,3 +122,13 @@ export const cancellationRequestSchema = z.object({
     .min(5, "Please provide a clear cancellation reason")
     .max(1000),
 });
+
+export const bulkUpdateTasksSchema = z
+  .object({
+    taskIds: z.array(z.string().uuid()).min(1).max(100),
+    priority: taskPrioritySchema.optional(),
+    status: taskStatusSchema.optional(),
+  })
+  .refine((v) => Boolean(v.priority || v.status), {
+    message: "Choose a priority or status to apply.",
+  });
