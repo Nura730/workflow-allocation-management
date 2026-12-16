@@ -20,7 +20,6 @@ export interface Company {
   slug: string;
   employee_code_prefix: string;
   next_employee_seq: number;
-  require_admin_mfa: boolean;
   default_language: LanguageCode;
   timezone: string;
   created_at: string;

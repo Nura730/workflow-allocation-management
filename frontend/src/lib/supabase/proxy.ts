@@ -7,7 +7,6 @@ const PROTECTED_PREFIXES = [
   "/admin",
   "/worker",
   "/onboarding",
-  "/mfa-setup",
   "/suspended",
 ];
 

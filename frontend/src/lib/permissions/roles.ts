@@ -1,4 +1,4 @@
-import type { TaskStatus, UserRole } from "@/types/database";
+import type { MemberStatus, TaskStatus, UserRole } from "@/types/database";
 
 export function isAdminRole(role: UserRole): boolean {
   return role === "super_admin" || role === "admin";
@@ -72,4 +72,24 @@ export function isTaskOverdue(
     return false;
   }
   return new Date(deadlineIso).getTime() < now.getTime();
+}
+
+export function resolveSessionRedirect(params: {
+  hasUser: boolean;
+  hasMember: boolean;
+  hasCompany: boolean;
+  role: UserRole | null;
+  status: MemberStatus | null;
+  currentPath?: string;
+}): string | null {
+  if (!params.hasUser) return "/login";
+  if (!params.hasMember || !params.hasCompany || !params.role) {
+    return "/onboarding";
+  }
+  if (params.status === "suspended") return "/suspended";
+  if (params.status === "invited") return "/onboarding";
+  if (params.currentPath && !canAccessRoutePrefix(params.role, params.currentPath)) {
+    return getDefaultDashboardPath(params.role);
+  }
+  return null;
 }

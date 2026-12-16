@@ -15,7 +15,7 @@
    - Add Redirect URLs:
      - `https://<your-domain>/auth/callback`
      - `https://<your-domain>/auth/confirm`
-   - Enable **TOTP Multi-Factor Authentication**.
+   - Leave Supabase MFA enforcement disabled (WorkFlow uses email/password authentication without mandatory TOTP/MFA).
 
 ## 2. Vercel Deployment Setup
 
@@ -51,5 +51,5 @@
 1. Visit `https://<your-domain>/signup` and create the initial Super Admin account.
 2. Confirm the email address via the verification email link.
 3. Complete `/onboarding` to initialize the company workspace as `EMP-0001` (`super_admin`).
-4. Navigate to `/super-admin`, enroll MFA at `/mfa-setup` (if enforcing MFA), and enable **Mandatory MFA for Super Admin & Admin**.
+4. Navigate to `/super-admin` to verify company defaults (`employee_code_prefix`, language, and timezone).
 5. Add Admin and Worker accounts in `/admin/employees`.

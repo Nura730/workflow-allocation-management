@@ -5,6 +5,7 @@ import {
   canWorkerTransitionTask,
   getDefaultDashboardPath,
   isTaskOverdue,
+  resolveSessionRedirect,
 } from "@/lib/permissions/roles";
 import {
   isValidGoogleDriveUrl,
@@ -43,6 +44,99 @@ describe("Role & route authorization helpers", () => {
     expect(getDefaultDashboardPath("super_admin")).toBe("/super-admin");
     expect(getDefaultDashboardPath("admin")).toBe("/admin");
     expect(getDefaultDashboardPath("worker")).toBe("/worker");
+  });
+
+  it("allows Super Admin, Admin, and Worker access after email/password sign-in without any MFA redirect", () => {
+    expect(
+      resolveSessionRedirect({
+        hasUser: true,
+        hasMember: true,
+        hasCompany: true,
+        role: "super_admin",
+        status: "active",
+        currentPath: "/super-admin",
+      })
+    ).toBeNull();
+
+    expect(
+      resolveSessionRedirect({
+        hasUser: true,
+        hasMember: true,
+        hasCompany: true,
+        role: "admin",
+        status: "active",
+        currentPath: "/admin/tasks",
+      })
+    ).toBeNull();
+
+    expect(
+      resolveSessionRedirect({
+        hasUser: true,
+        hasMember: true,
+        hasCompany: true,
+        role: "worker",
+        status: "active",
+        currentPath: "/worker/tasks",
+      })
+    ).toBeNull();
+  });
+
+  it("blocks unauthenticated, suspended, invited, and unauthorized role transitions without MFA gates", () => {
+    expect(
+      resolveSessionRedirect({
+        hasUser: false,
+        hasMember: false,
+        hasCompany: false,
+        role: null,
+        status: null,
+        currentPath: "/admin",
+      })
+    ).toBe("/login");
+
+    expect(
+      resolveSessionRedirect({
+        hasUser: true,
+        hasMember: true,
+        hasCompany: true,
+        role: "admin",
+        status: "suspended",
+        currentPath: "/admin",
+      })
+    ).toBe("/suspended");
+
+    expect(
+      resolveSessionRedirect({
+        hasUser: true,
+        hasMember: true,
+        hasCompany: true,
+        role: "worker",
+        status: "invited",
+        currentPath: "/worker",
+      })
+    ).toBe("/onboarding");
+
+    // Worker attempting to navigate to Admin or Super Admin routes is redirected
+    expect(
+      resolveSessionRedirect({
+        hasUser: true,
+        hasMember: true,
+        hasCompany: true,
+        role: "worker",
+        status: "active",
+        currentPath: "/admin/employees",
+      })
+    ).toBe("/worker");
+
+    expect(
+      resolveSessionRedirect({
+        hasUser: true,
+        hasMember: true,
+        hasCompany: true,
+        role: "admin",
+        status: "active",
+        currentPath: "/super-admin",
+      })
+    ).toBe("/admin");
   });
 });
 

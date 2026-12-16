@@ -13,7 +13,6 @@ const updateCompanySchema = z.object({
     .trim()
     .toUpperCase()
     .regex(/^[A-Z0-9]{2,10}$/, "Prefix must be 2-10 alphanumeric chars"),
-  requireAdminMfa: z.boolean(),
   defaultLanguage: z.enum(["en", "ta"]),
   timezone: z.string().trim().min(2).max(64),
 });
@@ -27,7 +26,6 @@ export async function updateCompanySettingsAction(
   const parsed = updateCompanySchema.safeParse({
     name: formData.get("name"),
     employeeCodePrefix: formData.get("employeeCodePrefix"),
-    requireAdminMfa: formData.get("requireAdminMfa") === "true",
     defaultLanguage: formData.get("defaultLanguage") || "en",
     timezone: formData.get("timezone") || "Asia/Kolkata",
   });
@@ -42,7 +40,6 @@ export async function updateCompanySettingsAction(
     .update({
       name: parsed.data.name,
       employee_code_prefix: parsed.data.employeeCodePrefix,
-      require_admin_mfa: parsed.data.requireAdminMfa,
       default_language: parsed.data.defaultLanguage,
       timezone: parsed.data.timezone,
     })

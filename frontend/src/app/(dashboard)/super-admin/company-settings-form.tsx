@@ -65,20 +65,6 @@ export function CompanySettingsForm({ company }: { company: Company }) {
         </div>
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="requireAdminMfa">
-          Mandatory MFA for Super Admin &amp; Admin
-        </Label>
-        <Select
-          id="requireAdminMfa"
-          name="requireAdminMfa"
-          defaultValue={company.require_admin_mfa ? "true" : "false"}
-        >
-          <option value="false">Optional (Recommended to enable once enrolled)</option>
-          <option value="true">Enforced (Require Authenticator MFA for all Admins)</option>
-        </Select>
-      </div>
-
       <Button type="submit" disabled={isPending}>
         {isPending ? "Saving..." : "Save Company Settings"}
       </Button>

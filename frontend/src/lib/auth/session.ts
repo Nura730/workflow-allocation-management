@@ -4,8 +4,8 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {
-  canAccessRoutePrefix,
   getDefaultDashboardPath,
+  resolveSessionRedirect,
 } from "@/lib/permissions/roles";
 import type {
   Company,
@@ -23,8 +23,6 @@ export interface AuthContext {
   company: Company | null;
   role: UserRole | null;
   language: LanguageCode;
-  aal: "aal1" | "aal2" | null;
-  mfaRequired: boolean;
 }
 
 export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
@@ -93,23 +91,6 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
           : "en";
 
   const role = member?.role ?? null;
-  const needsMfaCheck = Boolean(
-    company?.require_admin_mfa && (role === "super_admin" || role === "admin")
-  );
-
-  let aal: "aal1" | "aal2" | null = null;
-  if (needsMfaCheck) {
-    const { data: aalData } =
-      await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-    aal =
-      aalData?.currentLevel === "aal2"
-        ? "aal2"
-        : aalData?.currentLevel === "aal1"
-          ? "aal1"
-          : null;
-  }
-
-  const mfaRequired = Boolean(needsMfaCheck && aal !== "aal2");
 
   return {
     userId: user.id,
@@ -119,8 +100,6 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
     company,
     role,
     language,
-    aal,
-    mfaRequired,
   };
 });
 
@@ -134,23 +113,17 @@ export async function requireAuthContext(
   currentPath?: string
 ): Promise<ActiveAuthContext> {
   const ctx = await getAuthContext();
-  if (!ctx) {
-    redirect("/login");
-  }
-  if (!ctx.member || !ctx.company || !ctx.role) {
-    redirect("/onboarding");
-  }
-  if (ctx.member.status === "suspended") {
-    redirect("/suspended");
-  }
-  if (ctx.member.status === "invited") {
-    redirect("/onboarding");
-  }
-  if (ctx.mfaRequired && currentPath !== "/mfa-setup") {
-    redirect("/mfa-setup");
-  }
-  if (currentPath && !canAccessRoutePrefix(ctx.role, currentPath)) {
-    redirect(getDefaultDashboardPath(ctx.role));
+  const redirectTo = resolveSessionRedirect({
+    hasUser: Boolean(ctx),
+    hasMember: Boolean(ctx?.member),
+    hasCompany: Boolean(ctx?.company),
+    role: ctx?.role ?? null,
+    status: ctx?.member?.status ?? null,
+    currentPath,
+  });
+
+  if (redirectTo) {
+    redirect(redirectTo);
   }
   return ctx as ActiveAuthContext;
 }

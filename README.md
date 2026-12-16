@@ -7,11 +7,11 @@ WorkFlow is an enterprise work allocation, submission tracking, approval, and op
 ## Implemented Features
 
 - **Role-Based Workspaces**:
-  - **Super Admin (`/super-admin`)**: Company governance, administrator management, mandatory admin MFA enforcement settings, company defaults, immutable audit logs, and login telemetry (`/super-admin/audit`).
+  - **Super Admin (`/super-admin`)**: Company governance, administrator management, company defaults, immutable audit logs, and login telemetry (`/super-admin/audit`).
   - **Admin (`/admin`)**: Operations dashboard, employee directory with auto-generated employee IDs (`EMP-0001`), department management, project & client management, independent task allocations, bulk allocation & CSV/Excel import (`/admin/tasks/bulk`), task templates (`/admin/task-templates`), recurring task schedules (`/admin/tasks/recurring`), submission review queue (`/admin/submissions`), company calendar (`/admin/calendar`), reports & Excel/PDF exports (`/admin/reports`), announcements (`/admin/announcements`), and support ticket management (`/admin/support`).
   - **Worker (`/worker`)**: Personal dashboard, assigned tasks view (`/worker/tasks`), Google Drive link submission & resubmission, deadline extension & cancellation requests, task conversations, personal calendar (`/worker/calendar`), announcement feed with read/unread tracking (`/worker/announcements`), support tickets with private attachments (`/worker/support`), and notifications (`/worker/notifications`).
 - **Security & Isolation**:
-  - Supabase Auth (email/password, email confirmation, password reset, TOTP MFA enrollment & verification via `/mfa-setup`).
+  - Supabase Auth (email/password authentication, email confirmation, and password reset).
   - Server-side session & role validation (`src/lib/auth/session.ts`, `src/proxy.ts`), sliding-window rate limiting, HTTP security headers, and company-scoped foreign-key checks.
   - PostgreSQL RLS across all 23 public tables + private `support-attachments` Storage bucket + `enforce_task_update_permissions` trigger preventing workers from altering protected task fields.
 - **UX & Localization**:
@@ -73,7 +73,7 @@ supabase db push --remote
 2. Add your local and production callback URLs under Authentication -> URL Configuration:
    - `http://localhost:3000/auth/callback`
    - `https://<your-domain>/auth/callback`
-3. Enable **TOTP (App Authenticator)** under Authentication -> Multi-Factor Authentication so Super Admins & Admins can enroll via `/mfa-setup`.
+3. Ensure **Multi-Factor Authentication enforcement** is not required in Supabase Auth settings (WorkFlow uses email/password authentication without mandatory two-factor authentication).
 
 ### 4. Run Locally
 

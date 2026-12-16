@@ -20,7 +20,7 @@ Complete every item below before onboarding real company data to WorkFlow.
 - [ ] `supabase issues --remote` reviewed with zero `anon` executable `SECURITY DEFINER` warnings and zero `auth_rls_initplan` / `multiple_permissive_policies` warnings.
 - [ ] Storage bucket `support-attachments` verified as `public = false` with 5 MB limit and strict MIME allowlist.
 - [ ] Supabase Auth **Confirm Email** enabled and Redirect URLs restricted to exact production & staging callback URLs (`/auth/callback`, `/auth/confirm`).
-- [ ] Supabase Auth **TOTP MFA** enabled; Super Admin enables `Mandatory MFA for Super Admin & Admin` in `/super-admin` after enrolling the initial Super Admin authenticator.
+- [ ] Supabase Auth **MFA enforcement** disabled at provider settings so email/password authentication works across all roles without TOTP prompts.
 - [ ] Automated Supabase daily backups (and Point-in-Time Recovery on Pro plans) verified.
 
 ## 4. Operational Acceptance Testing

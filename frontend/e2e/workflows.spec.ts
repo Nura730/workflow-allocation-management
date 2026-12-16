@@ -105,6 +105,10 @@ test.describe("Public routes, Auth UI & Anonymous Security Gates", () => {
       await page.goto(route);
       await expect(page).toHaveURL(/\/login/);
     }
+
+    // Obsolete /mfa-setup route does not display authenticator enrollment UI
+    await page.goto("/mfa-setup");
+    await expect(page).not.toHaveURL(/\/mfa-setup$/);
   });
 
   test("returns 401/403/500 on unauthenticated protected API & cron endpoints", async ({

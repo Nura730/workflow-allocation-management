@@ -110,9 +110,9 @@ export default async function SuperAdminPage() {
           href="/admin/tasks"
         />
         <StatCard
-          label="Admin MFA Policy"
-          value={ctx.company.require_admin_mfa ? "Enforced" : "Optional"}
-          tone={ctx.company.require_admin_mfa ? "success" : "warning"}
+          label="Authentication"
+          value="Email + Password"
+          tone="success"
           icon={<ShieldCheck className="size-4" />}
         />
       </div>
@@ -120,10 +120,10 @@ export default async function SuperAdminPage() {
       <div className="grid gap-6 lg:grid-cols-5">
         <Card className="lg:col-span-3">
           <CardHeader>
-            <CardTitle>Company &amp; Security Settings</CardTitle>
+            <CardTitle>Company &amp; Defaults</CardTitle>
             <CardDescription>
-              Configure tenant defaults, employee ID prefixing, and MFA
-              enforcement.
+              Configure tenant defaults, employee ID prefixing, language, and
+              company timezone.
             </CardDescription>
           </CardHeader>
           <CardContent>

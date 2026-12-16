@@ -4,8 +4,7 @@ Security is a product requirement, not a final-stage enhancement.
 
 ## Identity and sessions
 
-- Use Supabase Auth for identity.
-- Require MFA for Super Admin and Admin roles.
+- Use Supabase Auth for identity (email/password authentication).
 - Verify email addresses.
 - Use secure server-managed cookies through the supported Next.js/Supabase SSR integration.
 - Never persist access or refresh tokens in localStorage.
@@ -52,7 +51,6 @@ Security is a product requirement, not a final-stage enhancement.
 
 - Configure environment variables in the hosting platform; do not commit secrets.
 - Use separate development, staging, and production Supabase projects where feasible.
-- Enable MFA for privileged platform accounts.
 - Review Supabase RLS policies before production.
 - Configure appropriate rate limits and security headers.
 - Test cross-company and cross-worker access attempts.
