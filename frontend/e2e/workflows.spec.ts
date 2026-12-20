@@ -5,6 +5,10 @@ const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL;
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD;
 const WORKER_EMAIL = process.env.E2E_WORKER_EMAIL;
 const WORKER_PASSWORD = process.env.E2E_WORKER_PASSWORD;
+const TEAM_LEAD_EMAIL = process.env.E2E_TEAM_LEAD_EMAIL;
+const TEAM_LEAD_PASSWORD = process.env.E2E_TEAM_LEAD_PASSWORD;
+const ORG2_ADMIN_EMAIL = process.env.E2E_ORG2_ADMIN_EMAIL;
+const ORG2_ADMIN_PASSWORD = process.env.E2E_ORG2_ADMIN_PASSWORD;
 const HAS_E2E_ACCOUNTS = Boolean(
   ADMIN_EMAIL && ADMIN_PASSWORD && WORKER_EMAIL && WORKER_PASSWORD
 );
@@ -212,8 +216,12 @@ test.describe("Full Authenticated End-to-End Business Workflows", () => {
     await page.getByRole("button", { name: /Create Schedule/i }).click();
     await expect(page.getByText(`Recurring ${suffix}`)).toBeVisible();
 
-    // Workflow 7: Reports filter + Excel/PDF exports
+    // Workflow 7: Reports filter + CSV/Excel/PDF exports & Employee CSV Template
     await page.goto("/admin/reports");
+    const csvExport = await page.request.get(
+      "/api/admin/reports/export?format=csv&reportType=employee_performance"
+    );
+    expect(csvExport.status()).toBe(200);
     const excelExport = await page.request.get(
       "/api/admin/reports/export?format=excel&reportType=employee_performance"
     );
@@ -222,6 +230,14 @@ test.describe("Full Authenticated End-to-End Business Workflows", () => {
       "/api/admin/reports/export?format=pdf&reportType=task_allocation"
     );
     expect(pdfExport.status()).toBe(200);
+
+    const empTplRes = await page.request.get("/api/admin/employees/import");
+    expect(empTplRes.status()).toBe(200);
+
+    await page.goto("/admin/billing");
+    await expect(
+      page.getByRole("heading", { name: "Plan & Billing" })
+    ).toBeVisible();
 
     // Workflow 8: Admin publishes announcement
     await page.goto("/admin/announcements");
@@ -238,13 +254,17 @@ test.describe("Full Authenticated End-to-End Business Workflows", () => {
     // 2. Worker login & Workflow 3/4/8/9/10
     await signIn(page, WORKER_EMAIL!, WORKER_PASSWORD!);
 
-    // Workflow 10: Worker denied access to admin routes & export API
+    // Workflow 10: Worker denied access to admin routes, billing, & export/import APIs
     await page.goto("/admin/reports");
+    await expect(page).toHaveURL(/\/worker/);
+    await page.goto("/admin/billing");
     await expect(page).toHaveURL(/\/worker/);
     const deniedExport = await page.request.get(
       "/api/admin/reports/export?format=excel&reportType=employee_performance"
     );
     expect(deniedExport.status()).toBe(403);
+    const deniedEmpImport = await page.request.get("/api/admin/employees/import");
+    expect(deniedEmpImport.status()).toBe(403);
 
     // Workflow 8: Worker sees announcement & marks read
     await page.goto("/worker/announcements");
@@ -293,5 +313,25 @@ test.describe("Full Authenticated End-to-End Business Workflows", () => {
     await page.getByRole("button", { name: /Send Reply/i }).click();
     await page.getByLabel("Status").selectOption("resolved");
     await page.getByRole("button", { name: /Save Ticket Update/i }).click();
+
+    await page.getByRole("button", { name: /Sign out/i }).click();
+
+    // 4. Optional Team Lead RBAC boundaries (when E2E_TEAM_LEAD_* provided)
+    if (TEAM_LEAD_EMAIL && TEAM_LEAD_PASSWORD) {
+      await signIn(page, TEAM_LEAD_EMAIL, TEAM_LEAD_PASSWORD);
+      await page.goto("/admin/billing");
+      await expect(page).toHaveURL(/\/admin$/);
+      const leadEmpRes = await page.request.get("/api/admin/employees/import");
+      expect(leadEmpRes.status()).toBe(403);
+      await page.getByRole("button", { name: /Sign out/i }).click();
+    }
+
+    // 5. Optional Cross-Organization Isolation verification (when E2E_ORG2_ADMIN_* provided)
+    if (ORG2_ADMIN_EMAIL && ORG2_ADMIN_PASSWORD) {
+      await signIn(page, ORG2_ADMIN_EMAIL, ORG2_ADMIN_PASSWORD);
+      await page.goto("/admin/tasks");
+      await expect(page.getByText(taskTitle)).toHaveCount(0);
+      await page.getByRole("button", { name: /Sign out/i }).click();
+    }
   });
 });

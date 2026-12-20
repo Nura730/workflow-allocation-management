@@ -260,6 +260,13 @@ export async function updateEmployeeAction(
     return { error: "You cannot suspend your own account." };
   }
 
+  if (target.status === "suspended" && parsed.data.status !== "suspended") {
+    const quota = await checkCompanyQuota(supabase, ctx.company.id, "members", 1);
+    if (!quota.allowed) {
+      return { error: quota.reason ?? "Member seat limit reached." };
+    }
+  }
+
   const { error: updateErr } = await supabase
     .from("company_members")
     .update({
@@ -327,6 +334,13 @@ export async function toggleEmployeeStatusAction(formData: FormData) {
 
   if (target.user_id === ctx.userId && nextStatus === "suspended") {
     return;
+  }
+
+  if (target.status === "suspended" && nextStatus === "active") {
+    const quota = await checkCompanyQuota(supabase, ctx.company.id, "members", 1);
+    if (!quota.allowed) {
+      return;
+    }
   }
 
   await supabase

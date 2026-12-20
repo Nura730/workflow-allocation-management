@@ -61,6 +61,9 @@ begin
   end if;
 
   if tg_table_name = 'company_members' then
+    if tg_op = 'UPDATE' and not (old.status = 'suspended' and new.status <> 'suspended') then
+      return new;
+    end if;
     if coalesce(new.status, 'active') = 'suspended' then
       return new;
     end if;
@@ -70,6 +73,9 @@ begin
       and status <> 'suspended';
     v_limit := v_sub.max_members;
   elsif tg_table_name = 'projects' then
+    if tg_op = 'UPDATE' and not (old.status = 'archived' and new.status <> 'archived') then
+      return new;
+    end if;
     if coalesce(new.status, 'active') = 'archived' then
       return new;
     end if;
@@ -79,6 +85,9 @@ begin
       and status <> 'archived';
     v_limit := v_sub.max_projects;
   elsif tg_table_name = 'tasks' then
+    if tg_op = 'UPDATE' then
+      return new;
+    end if;
     select count(*) into v_count
     from public.tasks
     where company_id = new.company_id;
@@ -98,12 +107,12 @@ $$;
 
 drop trigger if exists trg_quota_company_members on public.company_members;
 create trigger trg_quota_company_members
-  before insert on public.company_members
+  before insert or update of status on public.company_members
   for each row execute function public.enforce_company_plan_quota();
 
 drop trigger if exists trg_quota_projects on public.projects;
 create trigger trg_quota_projects
-  before insert on public.projects
+  before insert or update of status on public.projects
   for each row execute function public.enforce_company_plan_quota();
 
 drop trigger if exists trg_quota_tasks on public.tasks;
