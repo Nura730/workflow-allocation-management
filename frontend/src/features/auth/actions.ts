@@ -11,8 +11,9 @@ import {
   resetPasswordSchema,
   signupSchema,
 } from "@/lib/validations/auth";
-import { recordLoginActivity } from "@/lib/auth/session";
-import type { LanguageCode } from "@/types/database";
+import { ACTIVE_ORG_COOKIE, recordLoginActivity } from "@/lib/auth/session";
+import { getDefaultDashboardPath } from "@/lib/permissions/roles";
+import type { LanguageCode, UserRole } from "@/types/database";
 
 export interface ActionState {
   error?: string;
@@ -237,17 +238,96 @@ export async function bootstrapWorkspaceAction(
     return { error: parsed.error.issues[0]?.message ?? "Invalid details" };
   }
 
+  const isAdditional = String(formData.get("mode") ?? "") === "new";
   const supabase = await createClient();
-  const { error } = await supabase.rpc("bootstrap_company_workspace", {
-    p_company_name: parsed.data.companyName,
-    p_full_name: parsed.data.fullName,
-  });
+
+  if (isAdditional) {
+    const { data: newCompanyId, error } = await supabase.rpc(
+      "create_additional_organization",
+      {
+        p_company_name: parsed.data.companyName,
+        p_full_name: parsed.data.fullName,
+      }
+    );
+
+    if (error) {
+      return { error: error.message };
+    }
+
+    if (newCompanyId) {
+      const cookieStore = await cookies();
+      cookieStore.set(ACTIVE_ORG_COOKIE, String(newCompanyId), {
+        path: "/",
+        maxAge: 60 * 60 * 24 * 365,
+        sameSite: "lax",
+        httpOnly: true,
+      });
+    }
+
+    redirect("/admin");
+  }
+
+  const { data: createdCompanyId, error } = await supabase.rpc(
+    "bootstrap_company_workspace",
+    {
+      p_company_name: parsed.data.companyName,
+      p_full_name: parsed.data.fullName,
+    }
+  );
 
   if (error) {
     return { error: error.message };
   }
 
+  if (createdCompanyId) {
+    const cookieStore = await cookies();
+    cookieStore.set(ACTIVE_ORG_COOKIE, String(createdCompanyId), {
+      path: "/",
+      maxAge: 60 * 60 * 24 * 365,
+      sameSite: "lax",
+      httpOnly: true,
+    });
+  }
+
   redirect("/super-admin");
+}
+
+export async function switchOrganizationAction(
+  companyId: string
+): Promise<ActionState> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Authentication required" };
+  }
+
+  const { data: member } = await supabase
+    .from("company_members")
+    .select("company_id, role, status")
+    .eq("user_id", user.id)
+    .eq("company_id", companyId)
+    .maybeSingle();
+
+  if (!member) {
+    return { error: "You do not belong to that organization." };
+  }
+
+  if (member.status === "suspended") {
+    return { error: "Your membership in that organization is suspended." };
+  }
+
+  const cookieStore = await cookies();
+  cookieStore.set(ACTIVE_ORG_COOKIE, companyId, {
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+    sameSite: "lax",
+    httpOnly: true,
+  });
+
+  redirect(getDefaultDashboardPath(member.role as UserRole));
 }
 
 export async function signOutAction(): Promise<void> {

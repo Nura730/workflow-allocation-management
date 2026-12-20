@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
+import { ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import { getZonedParts } from "@/lib/recurring/engine";
 import { RecurringTasksClient } from "./recurring-tasks-client";
 import type {
@@ -11,7 +12,7 @@ import type {
 } from "@/types/database";
 
 export default async function AdminRecurringTasksPage() {
-  const ctx = await requireRole(["super_admin", "admin"], "/admin/tasks/recurring");
+  const ctx = await requireRole(ADMIN_PANEL_ROLES, "/admin/tasks/recurring");
   const supabase = await createClient();
 
   const [

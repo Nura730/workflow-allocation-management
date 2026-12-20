@@ -1,4 +1,10 @@
-export type UserRole = "super_admin" | "admin" | "worker";
+export type UserRole =
+  | "super_admin"
+  | "owner"
+  | "admin"
+  | "manager"
+  | "team_lead"
+  | "worker";
 export type MemberStatus = "active" | "suspended" | "invited";
 export type ProjectStatus = "active" | "completed" | "archived";
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
@@ -358,4 +364,91 @@ export interface SupportTicketAttachment {
   file_size: number;
   storage_path: string;
   created_at: string;
+}
+
+export type SubscriptionPlanId =
+  | "free_trial"
+  | "starter"
+  | "professional"
+  | "business"
+  | "enterprise";
+
+export type SubscriptionStatus =
+  | "trialing"
+  | "active"
+  | "past_due"
+  | "canceled"
+  | "expired";
+
+export type BillingCycle = "monthly" | "annual";
+
+export interface SubscriptionPlanFeatures {
+  bulkImport?: boolean;
+  recurringTasks?: boolean;
+  reportsExport?: boolean;
+  customDomain?: boolean;
+  prioritySupport?: boolean;
+}
+
+export interface SubscriptionPlan {
+  id: SubscriptionPlanId;
+  name: string;
+  tagline: string;
+  monthly_price_cents: number;
+  annual_price_cents: number;
+  max_members: number;
+  max_projects: number;
+  max_tasks: number;
+  features: SubscriptionPlanFeatures;
+  is_active: boolean;
+  sort_order: number;
+}
+
+export interface CompanySubscription {
+  id: string;
+  company_id: string;
+  plan_id: SubscriptionPlanId;
+  status: SubscriptionStatus;
+  billing_cycle: BillingCycle;
+  trial_starts_at: string | null;
+  trial_ends_at: string | null;
+  current_period_start: string | null;
+  current_period_end: string | null;
+  external_provider: string | null;
+  external_customer_id: string | null;
+  external_subscription_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SubscriptionEvent {
+  id: string;
+  company_id: string;
+  actor_id: string | null;
+  event_type: string;
+  from_plan_id: string | null;
+  to_plan_id: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface OrganizationMembershipSummary {
+  companyId: string;
+  companyName: string;
+  companySlug: string;
+  role: UserRole;
+  status: MemberStatus;
+  employeeCode: string;
+}
+
+export interface PlatformOrganizationOverview {
+  company_id: string;
+  company_name: string;
+  company_slug: string;
+  created_at: string;
+  plan_id: string;
+  subscription_status: string;
+  member_count: number;
+  project_count: number;
+  task_count: number;
 }

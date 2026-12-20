@@ -1,11 +1,12 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
+import { ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import { getDefaultDeadlineInput } from "@/lib/format";
 import { BulkTasksClient } from "./bulk-tasks-client";
 import type { TaskImportBatch } from "@/types/database";
 
 export default async function AdminBulkTasksPage() {
-  const ctx = await requireRole(["super_admin", "admin"], "/admin/tasks/bulk");
+  const ctx = await requireRole(ADMIN_PANEL_ROLES, "/admin/tasks/bulk");
   const supabase = await createClient();
 
   const [

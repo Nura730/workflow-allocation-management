@@ -2,104 +2,71 @@
 
 **Smarter Work Allocation. Better Workforce Management.**
 
-WorkFlow is an enterprise work allocation, submission tracking, approval, and operational analytics platform designed to replace spreadsheet-based employee allocation workflows with strict server-side authorization and PostgreSQL Row Level Security (RLS).
+WorkFlow is a multi-tenant enterprise SaaS platform for structured work allocation, Google Drive submission reviews, team workload governance, recurring schedules, operational analytics, and commercial workspace subscriptions — backed by Supabase Auth, PostgreSQL Row Level Security (RLS), and Next.js App Router.
 
-## Implemented Features
+## Key Capabilities
 
-- **Role-Based Workspaces**:
-  - **Super Admin (`/super-admin`)**: Company governance, administrator management, company defaults, immutable audit logs, and login telemetry (`/super-admin/audit`).
-  - **Admin (`/admin`)**: Operations dashboard, employee directory with auto-generated employee IDs (`EMP-0001`), department management, project & client management, independent task allocations, bulk allocation & CSV/Excel import (`/admin/tasks/bulk`), task templates (`/admin/task-templates`), recurring task schedules (`/admin/tasks/recurring`), submission review queue (`/admin/submissions`), company calendar (`/admin/calendar`), reports & Excel/PDF exports (`/admin/reports`), announcements (`/admin/announcements`), and support ticket management (`/admin/support`).
-  - **Worker (`/worker`)**: Personal dashboard, assigned tasks view (`/worker/tasks`), Google Drive link submission & resubmission, deadline extension & cancellation requests, task conversations, personal calendar (`/worker/calendar`), announcement feed with read/unread tracking (`/worker/announcements`), support tickets with private attachments (`/worker/support`), and notifications (`/worker/notifications`).
-- **Security & Isolation**:
-  - Supabase Auth (email/password authentication, email confirmation, and password reset).
-  - Server-side session & role validation (`src/lib/auth/session.ts`, `src/proxy.ts`), sliding-window rate limiting, HTTP security headers, and company-scoped foreign-key checks.
-  - PostgreSQL RLS across all 23 public tables + private `support-attachments` Storage bucket + `enforce_task_update_permissions` trigger preventing workers from altering protected task fields.
-- **UX & Localization**:
-  - Responsive desktop & mobile navigation, Light/Dark themes, and English (`EN`) / Tamil (`தமிழ்`) UI translation switcher.
+- **Multi-Organization SaaS Architecture**:
+  - Users can belong to multiple isolated organizations, switch workspaces via the sidebar organization switcher (server-validated `wf_company_id` cookie), or provision additional workspaces from `/onboarding?mode=new`.
+  - Commercial 5-tier subscription governance (`Free Trial`, `Starter`, `Professional`, `Business`, `Enterprise`) via `/admin/billing` with active seat/project/task quota enforcement and Stripe checkout/webhook readiness.
+  - Platform-level administration at `/super-admin/platform`, strictly isolated from organization-level admins via PostgreSQL `public.platform_admins`.
+- **6-Tier Role-Based Access Control (RBAC)**:
+  - **Super Admin (`super_admin`)**: Organization governance (`/super-admin`), audit & login telemetry (`/super-admin/audit`), platform view (`/super-admin/platform`), and full operations.
+  - **Organization Owner (`owner`)**: Full organization management, billing plan management, and all operational modules.
+  - **Admin (`admin`)**: Employee provisioning (`manager`, `team_lead`, `worker`), bulk CSV/Excel employee import, billing view, projects, tasks, submissions, reports, support, and announcements.
+  - **Manager (`manager`)** & **Team Lead (`team_lead`)**: Operational allocation desk (`/admin`), projects, tasks, templates, recurring allocations, submissions, calendar, reports, support, and announcements within their organization.
+  - **Employee / Worker (`worker`)**: Personal task dashboard (`/worker`), Google Drive work submission/resubmission, extension/cancellation requests, task conversations, personal calendar, announcement read tracking, support tickets with private attachments, and notifications.
+- **Core Operational Workflows**:
+  - Employee directory with auto-generated `EMP-XXXX` IDs and Bulk CSV/Excel Import (`/admin/employees`, `/api/admin/employees/import`).
+  - Independent task allocations with live worker workload counts and overload advisories (`/admin/tasks`), plus Bulk Task Import (`/admin/tasks/bulk`), Task Templates (`/admin/task-templates`), and Timezone-aware Recurring Allocations (`/admin/tasks/recurring`).
+  - Month, Week, Day, and Agenda Calendar views with same-day assignee deadline conflict detection (`/admin/calendar`, `/worker/calendar`).
+  - Real-time operational analytics and 6 report types with CSV, Excel (`.xlsx`), and PDF exports (`/admin/reports`, `/api/admin/reports/export`).
+- **Authentication & Security**:
+  - Email and password authentication, email verification, and password reset (no mandatory MFA/TOTP).
+  - Server-side authorization (`src/lib/auth/session.ts`, `src/lib/permissions/roles.ts`), rate limiting (`src/lib/rate-limit.ts`), HTTP security headers (`frontend/next.config.ts`), private Storage bucket policies, and PostgreSQL RLS across all tables.
+  - Responsive Light/Dark themes and English (`EN`) / Tamil (`தமிழ்`) UI localization.
 
 ## Technology Stack
 
 - **Frontend**: Next.js 16.5.1 (App Router, `cacheComponents`), React 19, TypeScript, Tailwind CSS v4, Lucide icons, TanStack Table v8, React Hook Form, Zod
-- **Backend**: Supabase Auth, PostgreSQL 17 with RLS, Supabase Storage
-- **Exports & Spreadsheets**: ExcelJS (`.xlsx` parse/export), jsPDF + jspdf-autotable (`.pdf` export)
+- **Backend**: Supabase Auth, PostgreSQL with Row Level Security (RLS), Supabase Storage
+- **Exports & Spreadsheets**: ExcelJS (`.xlsx`), jsPDF + jspdf-autotable (`.pdf`), RFC-4180 CSV
 - **Testing & Quality**: Vitest, Playwright, ESLint, TypeScript (`tsc --noEmit`)
-- **Hosting & Cron**: Vercel + Vercel Cron
+- **Hosting & Scheduling**: Vercel + Vercel Cron
 
-## Repository Layout
-
-```text
-docs/                   # Requirements, architecture, security audit, testing, deployment guides
-supabase/
-  migrations/           # PostgreSQL schema, triggers, RPCs, storage bucket & RLS policies
-frontend/
-  e2e/                  # Playwright end-to-end test suite
-  src/
-    app/                # App Router pages, layouts, and API route handlers
-    components/         # Reusable UI primitives, AppShell, DataTable, status badges
-    features/           # Server Actions and domain services
-    lib/                # Supabase SSR clients, permissions, validations, bulk/recurring/report engines
-    types/              # Database & domain TypeScript interfaces
-```
-
-## Local Installation & Setup
-
-### Prerequisites
-- Node.js 20+ and npm
-- Supabase CLI (`supabase`) and a Supabase project
-
-### 1. Environment Variables
-Create `frontend/.env.local` based on `.env.example`:
-
-```dotenv
-NEXT_PUBLIC_SUPABASE_URL=https://<your-project-ref>.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<your-publishable-or-anon-key>
-
-# Server-only secrets (NEVER expose in NEXT_PUBLIC_*)
-SUPABASE_SERVICE_ROLE_KEY=
-RESEND_API_KEY=
-CRON_SECRET=
-```
-
-### 2. Database Setup
-Link and push all migrations in `supabase/migrations/`:
-
-```bash
-supabase link --project-ref <your-project-ref>
-supabase db push --remote
-```
-
-### 3. Authentication Setup (Supabase Dashboard)
-1. Enable **Email** provider and **Confirm email** in Authentication -> Providers.
-2. Add your local and production callback URLs under Authentication -> URL Configuration:
-   - `http://localhost:3000/auth/callback`
-   - `https://<your-domain>/auth/callback`
-3. Ensure **Multi-Factor Authentication enforcement** is not required in Supabase Auth settings (WorkFlow uses email/password authentication without mandatory two-factor authentication).
-
-### 4. Run Locally
+## Local Installation
 
 ```bash
 cd frontend
 npm install
+cp ../.env.example .env.local
+# Populate NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 npm run dev
 ```
 
-## Verification & Testing Commands
+Apply all migrations in `supabase/migrations/` to your Supabase project (`supabase db push --remote`).
+
+## Verification Commands
 
 ```bash
 cd frontend
-npm run test          # Vitest unit, security & business-logic tests
-npm run typecheck     # TypeScript strict check
-npm run lint          # ESLint check
-npx next build --webpack
-npm run test:e2e      # Playwright E2E tests (see docs/TESTING.md)
+npm run test              # Vitest unit, security & SaaS logic suite
+npm run typecheck         # TypeScript check
+npm run lint              # ESLint check
+npx next build --webpack  # Production bundle build
+npm run test:e2e          # Playwright end-to-end suite
 ```
 
-## Documentation
+## Documentation Index
 
-- [Production Checklist](docs/PRODUCTION_CHECKLIST.md)
+- [Project Architecture](docs/PROJECT_ARCHITECTURE.md)
+- [Database Schema](docs/DATABASE_SCHEMA.md)
+- [API Documentation](docs/API_DOCUMENTATION.md)
 - [Security Audit](docs/SECURITY_AUDIT.md)
-- [Testing Guide](docs/TESTING.md)
-- [Deployment Guide](docs/DEPLOYMENT.md)
-- [Requirements](docs/REQUIREMENTS.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Database Plan](docs/DATABASE.md)
+- [Environment Variables](docs/ENVIRONMENT_VARIABLES.md)
+- [Deployment Guide](docs/DEPLOYMENT_GUIDE.md)
+- [Production Checklist](docs/PRODUCTION_CHECKLIST.md)
+- [Testing Guide](docs/TESTING_GUIDE.md)
+- [User Guide](docs/USER_GUIDE.md)
+- [Changelog](docs/CHANGELOG.md)
+- [Final Product Report](docs/FINAL_PRODUCT_REPORT.md)

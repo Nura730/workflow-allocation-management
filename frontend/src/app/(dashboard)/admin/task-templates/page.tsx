@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
+import { ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import { TaskTemplatesClient } from "./task-templates-client";
 import type {
   Client,
@@ -9,7 +10,7 @@ import type {
 } from "@/types/database";
 
 export default async function AdminTaskTemplatesPage() {
-  const ctx = await requireRole(["super_admin", "admin"], "/admin/task-templates");
+  const ctx = await requireRole(ADMIN_PANEL_ROLES, "/admin/task-templates");
   const supabase = await createClient();
 
   const [{ data: templates }, { data: projects }, { data: clients }, { data: members }] =

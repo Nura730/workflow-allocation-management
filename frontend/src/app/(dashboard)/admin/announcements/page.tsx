@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
+import { ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import {
   AdminAnnouncementsClient,
   type AdminAnnouncementRow,
@@ -7,7 +8,7 @@ import {
 import type { Announcement, Department } from "@/types/database";
 
 export default async function AdminAnnouncementsPage() {
-  const ctx = await requireRole(["super_admin", "admin"], "/admin/announcements");
+  const ctx = await requireRole(ADMIN_PANEL_ROLES, "/admin/announcements");
   const supabase = await createClient();
 
   const [{ data: announcements }, { data: departments }] = await Promise.all([

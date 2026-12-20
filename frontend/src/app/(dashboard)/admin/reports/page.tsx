@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
+import { ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import { loadCompanyReportData } from "@/features/reports/service";
 import type { ReportFilters } from "@/lib/reports/analytics";
 import type { TaskPriority, TaskStatus } from "@/types/database";
@@ -19,7 +20,7 @@ export default async function AdminReportsPage({
     status?: string;
   }>;
 }) {
-  const ctx = await requireRole(["super_admin", "admin"], "/admin/reports");
+  const ctx = await requireRole(ADMIN_PANEL_ROLES, "/admin/reports");
   const sp = await searchParams;
   const supabase = await createClient();
 

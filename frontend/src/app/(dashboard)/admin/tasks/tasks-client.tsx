@@ -143,7 +143,29 @@ export function TasksClient({
   });
 
   const isRecurring = useWatch({ control: form.control, name: "isRecurring" });
+  const selectedAssigneeId = useWatch({
+    control: form.control,
+    name: "assignedTo",
+  });
   const isSubmitting = form.formState.isSubmitting;
+
+  const activeWorkloadByWorker = React.useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const t of tasks) {
+      if (
+        t.status === "assigned" ||
+        t.status === "in_progress" ||
+        t.status === "changes_requested"
+      ) {
+        counts.set(t.assigned_to, (counts.get(t.assigned_to) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [tasks]);
+
+  const selectedAssigneeLoad = selectedAssigneeId
+    ? activeWorkloadByWorker.get(selectedAssigneeId) ?? 0
+    : 0;
 
   const filtered = React.useMemo(() => {
     return tasks.filter((t) => {
@@ -579,12 +601,22 @@ export function TasksClient({
                 <option value="">Select active member...</option>
                 {workers
                   .filter((w) => w.user_id && w.status === "active")
-                  .map((w) => (
-                    <option key={w.id} value={w.user_id!}>
-                      {w.full_name} ({w.employee_code})
-                    </option>
-                  ))}
+                  .map((w) => {
+                    const activeLoad =
+                      activeWorkloadByWorker.get(w.user_id!) ?? 0;
+                    return (
+                      <option key={w.id} value={w.user_id!}>
+                        {w.full_name} ({w.employee_code}) · {activeLoad} active
+                      </option>
+                    );
+                  })}
               </Select>
+              {selectedAssigneeLoad >= 5 ? (
+                <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                  Workload advisory: employee currently has{" "}
+                  {selectedAssigneeLoad} active allocations.
+                </p>
+              ) : null}
               {form.formState.errors.assignedTo ? (
                 <p className="text-[11px] text-destructive" role="alert">
                   {form.formState.errors.assignedTo.message}

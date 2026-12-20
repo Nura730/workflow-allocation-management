@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthContext, requireRole } from "@/lib/auth/session";
+import { ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import { announcementSchema } from "@/lib/validations/communication";
 import type { ActionState } from "@/features/auth/actions";
 import type { AnnouncementStatus } from "@/types/database";
@@ -11,7 +12,7 @@ export async function saveAnnouncementAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
 
   const deptIds = formData
     .getAll("targetDepartmentIds")
@@ -206,7 +207,7 @@ export async function saveAnnouncementAction(
 }
 
 export async function setAnnouncementStatusAction(formData: FormData) {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
   const id = String(formData.get("announcementId") ?? "");
   const nextStatus = String(formData.get("status") ?? "") as AnnouncementStatus;
 

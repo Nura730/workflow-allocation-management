@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
+import { ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import {
   createTaskFromTemplateSchema,
   taskTemplateSchema,
@@ -19,7 +20,7 @@ export async function saveTaskTemplateAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
 
   const parsed = taskTemplateSchema.safeParse({
     name: formData.get("name"),
@@ -68,7 +69,7 @@ export async function saveTaskTemplateAction(
 }
 
 export async function duplicateTaskTemplateAction(formData: FormData) {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
   const templateId = String(formData.get("templateId") ?? "");
   if (!templateId) return;
 
@@ -106,7 +107,7 @@ export async function duplicateTaskTemplateAction(formData: FormData) {
 }
 
 export async function setTemplateStatusAction(formData: FormData) {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
   const templateId = String(formData.get("templateId") ?? "");
   const nextStatus = String(formData.get("status") ?? "") as TemplateStatus;
   if (!templateId || (nextStatus !== "active" && nextStatus !== "archived")) {
@@ -139,7 +140,7 @@ export async function createTaskFromTemplateAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
 
   const parsed = createTaskFromTemplateSchema.safeParse({
     templateId: formData.get("templateId"),

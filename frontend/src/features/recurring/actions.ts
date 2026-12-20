@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
+import { ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import { recurringScheduleSchema } from "@/lib/validations/templates-and-recurring";
 import { parseCustomFieldsValue } from "@/lib/bulk-import/validator";
 import {
@@ -16,7 +17,7 @@ export async function saveRecurringScheduleAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
 
   const weekdaysRaw = formData.getAll("weekdays").map((v) => Number(v));
   const monthlyDayVal = String(formData.get("monthlyDay") ?? "").trim();
@@ -93,7 +94,7 @@ export async function saveRecurringScheduleAction(
 }
 
 export async function updateScheduleStatusAction(formData: FormData) {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
   const scheduleId = String(formData.get("scheduleId") ?? "");
   const nextStatus = String(formData.get("status") ?? "");
 
@@ -126,7 +127,7 @@ export async function runDueSchedulesManualAction(
   prevState: ActionState
 ): Promise<ActionState> {
   void prevState;
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
   const supabase = await createClient();
 
   const summary = await runDueRecurringSchedules(supabase, {

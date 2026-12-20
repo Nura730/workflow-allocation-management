@@ -1,10 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
+import { ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import { ProjectsClient, type ProjectSummaryRow } from "./projects-client";
 import type { Client, CompanyMember, Project, Task } from "@/types/database";
 
 export default async function AdminProjectsPage() {
-  const ctx = await requireRole(["super_admin", "admin"], "/admin/projects");
+  const ctx = await requireRole(ADMIN_PANEL_ROLES, "/admin/projects");
   const supabase = await createClient();
 
   const [

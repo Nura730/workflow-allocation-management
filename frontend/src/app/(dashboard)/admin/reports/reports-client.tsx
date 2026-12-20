@@ -141,7 +141,7 @@ export function ReportsClient({
     router.push(qs ? `/admin/reports?${qs}` : "/admin/reports");
   }
 
-  function buildExportHref(format: "excel" | "pdf"): string {
+  function buildExportHref(format: "excel" | "pdf" | "csv"): string {
     const params = new URLSearchParams(buildQueryString(filters));
     params.set("format", format);
     params.set("reportType", exportType);
@@ -182,6 +182,14 @@ export function ReportsClient({
                 </option>
               ))}
             </Select>
+            <a
+              href={buildExportHref("csv")}
+              onClick={() => toast.info("Generating CSV export...")}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium hover:bg-muted"
+            >
+              <FileSpreadsheet className="size-3.5" />
+              Export CSV
+            </a>
             <a
               href={buildExportHref("excel")}
               onClick={() => toast.info("Generating Excel export...")}

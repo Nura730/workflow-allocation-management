@@ -27,6 +27,8 @@ const en = {
     announcements: "Announcements",
     support: "Support Tickets",
     audit: "Audit & Security",
+    billing: "Plan & Billing",
+    platform: "Platform Admin",
     settings: "Company Settings",
     myTasks: "My Tasks",
     myHistory: "Work History",
@@ -39,8 +41,11 @@ const en = {
   },
   roles: {
     super_admin: "Super Admin",
+    owner: "Organization Owner",
     admin: "Admin",
-    worker: "Worker",
+    manager: "Manager",
+    team_lead: "Team Lead",
+    worker: "Employee",
   },
   actions: {
     save: "Save",
@@ -80,6 +85,8 @@ const ta: typeof en = {
     announcements: "அறிவிப்புகள்",
     support: "உதவி டிக்கெட்டுகள்",
     audit: "தணிக்கை & பாதுகாப்பு",
+    billing: "திட்டம் & கட்டணம்",
+    platform: "தள நிர்வாகம்",
     settings: "நிறுவன அமைப்புகள்",
     myTasks: "என் பணிகள்",
     myHistory: "பணி வரலாறு",
@@ -92,7 +99,10 @@ const ta: typeof en = {
   },
   roles: {
     super_admin: "முதன்மை நிர்வாகி",
+    owner: "நிறுவன உரிமையாளர்",
     admin: "நிர்வாகி",
+    manager: "மேலாளர்",
+    team_lead: "குழு தலைவர்",
     worker: "பணியாளர்",
   },
   actions: {

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { GlobalSearchItem } from "@/app/api/search/route";
+import { isAdminRole } from "@/lib/permissions/roles";
 import type { LanguageCode, UserRole } from "@/types/database";
 
 export interface PaletteNavOption {
@@ -127,7 +128,7 @@ function CommandPaletteDialog({
     }
 
     const quickActions: CommandItem[] = [];
-    if (role === "admin" || role === "super_admin") {
+    if (isAdminRole(role)) {
       quickActions.push(
         {
           id: "qa-new-task",

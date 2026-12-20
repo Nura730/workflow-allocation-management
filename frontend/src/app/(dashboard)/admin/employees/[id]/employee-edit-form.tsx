@@ -9,6 +9,11 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert } from "@/components/ui/alert";
+import { getDictionary } from "@/lib/i18n/dictionary";
+import {
+  ALL_USER_ROLES,
+  getAssignableRoles,
+} from "@/lib/permissions/roles";
 import type { CompanyMember, Department, UserRole } from "@/types/database";
 
 const initialState: ActionState = {};
@@ -28,6 +33,10 @@ export function EmployeeEditForm({
     updateEmployeeAction,
     initialState
   );
+
+  const rolesDict = getDictionary("en").roles;
+  const assignableRoles = getAssignableRoles(actorRole);
+  const canEditRole = canEdit && assignableRoles.includes(member.role);
 
   return (
     <form action={formAction} className="space-y-4">
@@ -63,13 +72,17 @@ export function EmployeeEditForm({
             id="role"
             name="role"
             defaultValue={member.role}
-            disabled={!canEdit || actorRole !== "super_admin"}
+            disabled={!canEditRole}
           >
-            <option value="worker">Worker</option>
-            <option value="admin">Admin</option>
-            <option value="super_admin">Super Admin</option>
+            {ALL_USER_ROLES.filter(
+              (r) => r === member.role || assignableRoles.includes(r)
+            ).map((r) => (
+              <option key={r} value={r}>
+                {rolesDict[r]}
+              </option>
+            ))}
           </Select>
-          {actorRole !== "super_admin" ? (
+          {!canEditRole ? (
             <input type="hidden" name="role" value={member.role} />
           ) : null}
         </div>

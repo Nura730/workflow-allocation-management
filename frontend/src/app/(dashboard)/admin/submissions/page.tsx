@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
+import { ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import { formatDateTime } from "@/lib/format";
 import {
   Card,
@@ -14,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { SubmissionReviewForm } from "@/app/(dashboard)/admin/tasks/[id]/admin-task-detail-client";
 
 export default async function AdminSubmissionsPage() {
-  const ctx = await requireRole(["super_admin", "admin"], "/admin/submissions");
+  const ctx = await requireRole(ADMIN_PANEL_ROLES, "/admin/submissions");
   const supabase = await createClient();
 
   const { data: submissions } = await supabase

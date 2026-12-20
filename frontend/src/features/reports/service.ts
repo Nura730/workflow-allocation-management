@@ -149,7 +149,7 @@ export async function loadCompanyReportData(
 export async function recordReportExportAudit(
   supabase: ReportSupabaseLike,
   actor: ReportActor,
-  format: "excel" | "pdf",
+  format: "excel" | "pdf" | "csv",
   reportType: ReportType,
   filters: ReportFilters
 ): Promise<void> {

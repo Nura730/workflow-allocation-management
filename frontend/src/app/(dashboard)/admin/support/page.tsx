@@ -1,10 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
+import { ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import { AdminSupportClient, type AdminTicketRow } from "./admin-support-client";
 import type { SupportTicket } from "@/types/database";
 
 export default async function AdminSupportPage() {
-  const ctx = await requireRole(["super_admin", "admin"], "/admin/support");
+  const ctx = await requireRole(ADMIN_PANEL_ROLES, "/admin/support");
   const supabase = await createClient();
 
   const [{ data: tickets }, { data: members }] = await Promise.all([

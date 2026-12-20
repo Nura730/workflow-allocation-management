@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
-import { canManageMemberRole, isTaskOverdue } from "@/lib/permissions/roles";
+import {canManageMemberRole, isTaskOverdue, ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import { formatDateTime } from "@/lib/format";
 import {
   Card,
@@ -39,7 +39,7 @@ export default async function EmployeeDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
   const { id } = await params;
   const supabase = await createClient();
 

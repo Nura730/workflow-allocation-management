@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { type ColumnDef } from "@tanstack/react-table";
-import { Building, UserPlus } from "lucide-react";
+import { Building, FileSpreadsheet, Upload, UserPlus } from "lucide-react";
 import {
   createDepartmentAction,
   createEmployeeAction,
@@ -22,6 +22,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert } from "@/components/ui/alert";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
+import { getDictionary } from "@/lib/i18n/dictionary";
+import {
+  ALL_USER_ROLES,
+  canManageMemberRole,
+  getAssignableRoles,
+} from "@/lib/permissions/roles";
 import type { CompanyMember, Department, UserRole } from "@/types/database";
 
 export function EmployeesClient({
@@ -38,7 +44,27 @@ export function EmployeesClient({
   hasServiceKey: boolean;
 }) {
   const toast = useToast();
+  const rolesDict = getDictionary("en").roles;
+  const assignableRoles = React.useMemo(
+    () => getAssignableRoles(actorRole),
+    [actorRole]
+  );
   const [createOpen, setCreateOpen] = React.useState(false);
+  const [importOpen, setImportOpen] = React.useState(false);
+  const [importFile, setImportFile] = React.useState<File | null>(null);
+  const [importPreview, setImportPreview] = React.useState<{
+    rows: Array<{
+      rowNumber: number;
+      fullName: string;
+      email: string;
+      role: string;
+      valid: boolean;
+      errors: string[];
+    }>;
+    validCount: number;
+    invalidCount: number;
+  } | null>(null);
+  const [importPending, setImportPending] = React.useState(false);
   const [deptOpen, setDeptOpen] = React.useState(false);
   const [statusFilter, setStatusFilter] = React.useState<string>("all");
   const [roleFilter, setRoleFilter] = React.useState<string>("all");
@@ -113,6 +139,59 @@ export function EmployeesClient({
     }
   }
 
+  async function handleEmployeeImportPreview(file: File | null) {
+    setImportFile(file);
+    setImportPreview(null);
+    if (!file) return;
+    setImportPending(true);
+    try {
+      const fd = new FormData();
+      fd.set("file", file);
+      fd.set("mode", "preview");
+      const res = await fetch("/api/admin/employees/import", {
+        method: "POST",
+        body: fd,
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error("Import preview failed", json.error ?? "Invalid file");
+        return;
+      }
+      setImportPreview(json);
+    } finally {
+      setImportPending(false);
+    }
+  }
+
+  async function handleEmployeeImportConfirm() {
+    if (!importFile) return;
+    setImportPending(true);
+    try {
+      const fd = new FormData();
+      fd.set("file", importFile);
+      fd.set("mode", "import");
+      const res = await fetch("/api/admin/employees/import", {
+        method: "POST",
+        body: fd,
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error("Employee import failed", json.error ?? "Could not import");
+        return;
+      }
+      toast.success(
+        "Employees imported",
+        `${json.importedCount} invited account(s) added.`
+      );
+      setImportOpen(false);
+      setImportFile(null);
+      setImportPreview(null);
+      window.location.reload();
+    } finally {
+      setImportPending(false);
+    }
+  }
+
   const filtered = React.useMemo(() => {
     return members.filter((m) => {
       if (statusFilter !== "all" && m.status !== statusFilter) return false;
@@ -183,9 +262,7 @@ export function EmployeesClient({
         enableSorting: false,
         cell: ({ row }) => {
           const m = row.original;
-          const canManage =
-            actorRole === "super_admin" ||
-            (actorRole === "admin" && m.role === "worker");
+          const canManage = canManageMemberRole(actorRole, m.role);
           const isSelf = m.user_id === currentUserId;
           return (
             <div className="flex items-center gap-2">
@@ -241,6 +318,15 @@ export function EmployeesClient({
             </Button>
             <Button
               type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setImportOpen(true)}
+            >
+              <Upload className="size-3.5" />
+              Import CSV / Excel
+            </Button>
+            <Button
+              type="button"
               size="sm"
               onClick={() => setCreateOpen(true)}
             >
@@ -264,9 +350,11 @@ export function EmployeesClient({
               aria-label="Filter by role"
             >
               <option value="all">All Roles</option>
-              <option value="worker">Worker</option>
-              <option value="admin">Admin</option>
-              <option value="super_admin">Super Admin</option>
+              {ALL_USER_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {rolesDict[r]}
+                </option>
+              ))}
             </Select>
             <Select
               value={statusFilter}
@@ -312,13 +400,11 @@ export function EmployeesClient({
             <div className="space-y-1">
               <Label htmlFor="role">Role</Label>
               <Select id="role" name="role" defaultValue="worker">
-                <option value="worker">Worker</option>
-                {actorRole === "super_admin" ? (
-                  <>
-                    <option value="admin">Admin</option>
-                    <option value="super_admin">Super Admin</option>
-                  </>
-                ) : null}
+                {assignableRoles.map((r) => (
+                  <option key={r} value={r}>
+                    {rolesDict[r]}
+                  </option>
+                ))}
               </Select>
             </div>
             <div className="space-y-1">
@@ -437,6 +523,108 @@ export function EmployeesClient({
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={importOpen}
+        onClose={() => {
+          setImportOpen(false);
+          setImportFile(null);
+          setImportPreview(null);
+        }}
+        title="Bulk Employee Import (CSV / Excel)"
+        description="Upload a spreadsheet of employees to generate Employee IDs and invited accounts in bulk."
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 p-3 text-xs">
+            <span className="text-muted-foreground">
+              Need the expected columns? Download the sample CSV first.
+            </span>
+            <a
+              href="/api/admin/employees/import"
+              className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
+            >
+              <FileSpreadsheet className="size-3.5" />
+              Download CSV Template
+            </a>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="employeeImportFile">Select .csv or .xlsx file</Label>
+            <Input
+              id="employeeImportFile"
+              type="file"
+              accept=".csv,.xlsx"
+              disabled={importPending}
+              onChange={(e) =>
+                void handleEmployeeImportPreview(e.target.files?.[0] ?? null)
+              }
+            />
+          </div>
+
+          {importPreview ? (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-emerald-700 dark:text-emerald-300">
+                  Valid rows: {importPreview.validCount}
+                </span>
+                <span className="font-medium text-rose-700 dark:text-rose-300">
+                  Invalid rows: {importPreview.invalidCount}
+                </span>
+              </div>
+              <div className="max-h-56 overflow-auto rounded-lg border border-border text-xs">
+                <table className="w-full text-left">
+                  <thead className="border-b border-border bg-muted/50 text-[11px] uppercase text-muted-foreground">
+                    <tr>
+                      <th className="px-2.5 py-1.5">Row</th>
+                      <th className="px-2.5 py-1.5">Name</th>
+                      <th className="px-2.5 py-1.5">Email</th>
+                      <th className="px-2.5 py-1.5">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {importPreview.rows.slice(0, 50).map((r) => (
+                      <tr key={r.rowNumber}>
+                        <td className="px-2.5 py-1.5 tabular-nums">{r.rowNumber}</td>
+                        <td className="px-2.5 py-1.5 font-medium">{r.fullName || "—"}</td>
+                        <td className="px-2.5 py-1.5">{r.email || "—"}</td>
+                        <td className="px-2.5 py-1.5">
+                          {r.valid ? (
+                            <span className="text-emerald-700 dark:text-emerald-300">
+                              Ready ({r.role})
+                            </span>
+                          ) : (
+                            <span className="text-rose-700 dark:text-rose-300">
+                              {r.errors.join(" ")}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setImportOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              loading={importPending}
+              disabled={!importPreview || importPreview.validCount === 0}
+              onClick={() => void handleEmployeeImportConfirm()}
+            >
+              Import {importPreview?.validCount ?? 0} Valid Employees
+            </Button>
+          </div>
+        </div>
       </Modal>
 
       <ConfirmDialog

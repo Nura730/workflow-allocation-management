@@ -7,12 +7,13 @@ import {
   loadCompanyReportData,
   recordReportExportAudit,
 } from "@/features/reports/service";
+import { buildReportCsv } from "@/lib/reports/csv-export";
 import { buildReportExcelBuffer } from "@/lib/reports/excel-export";
 import { buildReportPdfBuffer } from "@/lib/reports/pdf-export";
 import type { ReportFilters, ReportType } from "@/lib/reports/analytics";
 
 const exportQuerySchema = z.object({
-  format: z.enum(["excel", "pdf"]),
+  format: z.enum(["excel", "pdf", "csv"]),
   reportType: z.enum([
     "employee_performance",
     "project_progress",
@@ -120,6 +121,18 @@ export async function GET(request: Request) {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename="workflow-${reportType}-${dateStamp}.xlsx"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  if (parsed.data.format === "csv") {
+    const csv = buildReportCsv(reportType, loaded.data);
+    return new NextResponse(csv, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="workflow-${reportType}-${dateStamp}.csv"`,
         "Cache-Control": "no-store",
       },
     });

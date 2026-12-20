@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthContext, requireRole } from "@/lib/auth/session";
-import { canWorkerTransitionTask, isAdminRole } from "@/lib/permissions/roles";
+import {canWorkerTransitionTask, isAdminRole, ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import {
   bulkUpdateTasksSchema,
   cancellationRequestSchema,
@@ -14,6 +14,8 @@ import {
   updateTaskSchema,
 } from "@/lib/validations/tasks";
 import type { ActionState } from "@/features/auth/actions";
+import { checkCompanyQuota } from "@/features/billing/service";
+import { dispatchTransactionalEmail } from "@/lib/notifications/dispatch";
 import type { TaskStatus } from "@/types/database";
 
 function parseCustomFieldsInput(
@@ -45,7 +47,7 @@ export async function createTaskAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
 
   const parsed = createTaskSchema.safeParse({
     title: formData.get("title"),
@@ -96,6 +98,11 @@ export async function createTaskAction(
     if (proj.status === "archived") {
       return { error: "Cannot assign tasks to an archived project." };
     }
+  }
+
+  const quota = await checkCompanyQuota(supabase, ctx.company.id, "tasks", 1);
+  if (!quota.allowed) {
+    return { error: quota.reason ?? "Task quota reached for your active plan." };
   }
 
   const deadlineIso = new Date(parsed.data.deadline).toISOString();
@@ -169,7 +176,7 @@ export async function updateTaskAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
 
   const parsed = updateTaskSchema.safeParse({
     taskId: formData.get("taskId"),
@@ -227,6 +234,11 @@ export async function updateTaskAction(
     }
   }
 
+  const quota = await checkCompanyQuota(supabase, ctx.company.id, "tasks", 1);
+  if (!quota.allowed) {
+    return { error: quota.reason ?? "Task quota reached for your active plan." };
+  }
+
   const deadlineIso = new Date(parsed.data.deadline).toISOString();
 
   const { error } = await supabase
@@ -275,6 +287,19 @@ export async function updateTaskAction(
       message: `You have been assigned "${parsed.data.title}".`,
       link: `/worker/tasks/${existing.id}`,
     });
+    const { data: targetMember } = await supabase
+      .from("company_members")
+      .select("email, full_name")
+      .eq("company_id", ctx.company.id)
+      .eq("user_id", parsed.data.assignedTo)
+      .maybeSingle();
+    if (targetMember?.email) {
+      await dispatchTransactionalEmail({
+        to: targetMember.email,
+        subject: `[WorkFlow] Task assigned: ${parsed.data.title}`,
+        text: `Hi ${targetMember.full_name},\n\nYou have been assigned "${parsed.data.title}" (due ${parsed.data.deadline}).\nSign in to WorkFlow to review details and submit your work.`,
+      });
+    }
   }
 
   revalidatePath("/admin/tasks");
@@ -370,7 +395,7 @@ export async function reviewSubmissionAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  await requireRole(["super_admin", "admin"]);
+  await requireRole(ADMIN_PANEL_ROLES);
 
   const parsed = reviewSubmissionSchema.safeParse({
     submissionId: formData.get("submissionId"),
@@ -465,7 +490,7 @@ export async function requestExtensionAction(
 }
 
 export async function decideExtensionAction(formData: FormData) {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
   const requestId = String(formData.get("requestId") ?? "");
   const decision = String(formData.get("decision") ?? "");
   const reviewNotes = String(formData.get("reviewNotes") ?? "").trim();
@@ -589,7 +614,7 @@ export async function requestCancellationAction(
 }
 
 export async function decideCancellationAction(formData: FormData) {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
   const requestId = String(formData.get("requestId") ?? "");
   const decision = String(formData.get("decision") ?? "");
   const reviewNotes = String(formData.get("reviewNotes") ?? "").trim();
@@ -744,7 +769,7 @@ export async function bulkUpdateTasksAction(input: {
   priority?: string;
   status?: string;
 }): Promise<ActionState> {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
 
   const parsed = bulkUpdateTasksSchema.safeParse(input);
   if (!parsed.success) {

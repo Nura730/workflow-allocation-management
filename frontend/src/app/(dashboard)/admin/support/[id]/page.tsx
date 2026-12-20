@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
+import { ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import { SupportTicketDetailClient } from "@/components/shared/support-ticket-detail";
 import type {
   CompanyMember,
@@ -16,7 +17,7 @@ export default async function AdminSupportDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const ctx = await requireRole(["super_admin", "admin"], "/admin/support");
+  const ctx = await requireRole(ADMIN_PANEL_ROLES, "/admin/support");
   const { id } = await params;
   const supabase = await createClient();
 
@@ -51,7 +52,7 @@ export default async function AdminSupportDetailPage({
 
   const memberList = (members as CompanyMember[]) ?? [];
   const admins = memberList.filter(
-    (m) => m.role === "super_admin" || m.role === "admin"
+    (m) => ADMIN_PANEL_ROLES.includes(m.role)
   );
   const authorNames: Record<string, string> = {};
   for (const m of memberList) {

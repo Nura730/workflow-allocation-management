@@ -4,7 +4,11 @@ import { Bell } from "lucide-react";
 import { AppShell } from "@/components/layouts/app-shell";
 import { NotificationBellServer } from "@/components/layouts/notification-bell-server";
 import { requireAuthContext } from "@/lib/auth/session";
-import { signOutAction, switchLanguageAction } from "@/features/auth/actions";
+import {
+  signOutAction,
+  switchLanguageAction,
+  switchOrganizationAction,
+} from "@/features/auth/actions";
 
 function NotificationBellFallback() {
   return (
@@ -23,7 +27,9 @@ async function DashboardShellGate({ children }: { children: ReactNode }) {
 
   return (
     <AppShell
+      companyId={ctx.company.id}
       companyName={ctx.company.name}
+      memberships={ctx.memberships}
       userName={ctx.member.full_name}
       userEmail={ctx.email}
       employeeCode={ctx.member.employee_code}
@@ -31,6 +37,7 @@ async function DashboardShellGate({ children }: { children: ReactNode }) {
       language={ctx.language}
       onSignOut={signOutAction}
       onSwitchLanguage={switchLanguageAction}
+      onSwitchOrganization={switchOrganizationAction}
       notificationSlot={
         <Suspense fallback={<NotificationBellFallback />}>
           <NotificationBellServer

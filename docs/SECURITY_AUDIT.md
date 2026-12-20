@@ -1,49 +1,34 @@
 # Security Audit Report — WorkFlow
 
-**Audit Date:** 2026-12-15  
-**Scope:** PostgreSQL migrations, RLS policies, Storage policies, Next.js Proxy, Server Actions, API routes, and client bundles.
+**Latest Audit:** 2026-12-20  
+**Scope:** Multi-tenant RLS policies, 6-tier RBAC, multi-org switching, Storage policies, Next.js Proxy, Server Actions, API routes, billing webhook readiness, and client bundles.
 
-## 1. Automated Supabase Security Linter & Remediation
+## 1. Automated Supabase Security Linter & Remediation History
 
-Ran `supabase issues --remote` against `workflow-production` (`jvwqsafuqqhaidoobcro`) and remediated all actionable findings in migration `20261215170000_announcements_support_and_security_hardening.sql`:
+All baseline findings from `supabase issues --remote` remain remediated (`20261215170000` + `20261220150000`):
+- `SECURITY DEFINER` RPCs revoke `EXECUTE` from `anon`/`public` and grant selectively to `authenticated` only.
+- `auth.uid()` inside RLS policies uses `(select auth.uid())` initplan form.
+- No service-role credential (`SUPABASE_SERVICE_ROLE_KEY`) is ever imported or bundled into client code (`src/lib/supabase/admin.ts` is strictly server-only).
 
-| Finding | Severity | Remediation Applied |
+## 2. Multi-Tenant & SaaS Security Review (2026-12-20)
+
+| Check / Surface | Finding & Control | Status |
 |---|---|---|
-| `anon_security_definer_function_executable` | Warning | Revoked `EXECUTE` from `anon` and `public` on all 10 `SECURITY DEFINER` functions; granted `EXECUTE` to `authenticated` only for user-callable RPCs/RLS helpers; revoked all direct `EXECUTE` on trigger functions. |
-| `function_search_path_mutable` (`set_updated_at`) | Warning | Recreated `public.set_updated_at()` with explicit `set search_path = public`. |
-| `auth_rls_initplan` (25 policies) | Warning | Rewrote `auth.uid()` calls inside RLS policies as `(select auth.uid())` for single-evaluation per query. |
-| `multiple_permissive_policies` (4 tables) | Warning | Split admin `for all` policies on `departments`, `clients`, `projects`, and `announcements` into explicit `insert`, `update`, and `delete` policies alongside `select`. |
-| Unindexed foreign keys | Info | Added 21 covering indexes across foreign keys on tasks, submissions, projects, members, tickets, activity, and audit tables. |
-
-## 2. Server-Side & Cross-Tenant Authorization Audit
-
-During manual code review of all Server Actions and API routes, the following cross-tenant foreign-key validation gaps were discovered and fixed:
-
-1. **`updateTaskAction` & `createTaskAction`** (`frontend/src/features/tasks/actions.ts`):
-   - Added explicit verification that `projectId` belongs to `ctx.company.id` (and is not archived on creation).
-   - Added verification in `updateTaskAction` that `assignedTo` is an active member of `ctx.company.id`.
-   - Added `.eq("company_id", ctx.company.id)` to `.update()` in `decideExtensionAction` and `decideCancellationAction`.
-2. **`createProjectAction`** (`frontend/src/features/projects/actions.ts`):
-   - Added explicit verification that `clientId` and `managerId` belong to `ctx.company.id`.
-3. **`createEmployeeAction` & `updateEmployeeAction`** (`frontend/src/features/employees/actions.ts`):
-   - Added explicit verification that `departmentId` belongs to `ctx.company.id`.
-4. **Private Storage Bucket** (`support-attachments`):
-   - Configured `public = false`, 5 MB max file size, strict MIME allowlist (`png`, `jpeg`, `webp`, `pdf`, `txt`, `csv`), and path-based Storage RLS (`<company_id>/<ticket_id>/<user_id>/<filename>`).
-   - Downloads require server-side ticket ownership or company admin validation in `/api/support/tickets/[id]/attachments` before issuing a 60-second signed URL.
-5. **HTTP Security Headers** (`frontend/next.config.ts`):
-   - Configured `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy`.
+| `createProjectAction` (`clientId` / `managerId`) | Added explicit server verification ensuring both `clientId` and `managerId` belong to `ctx.company.id` before insert. | Fixed |
+| Multi-org switching (`wf_company_id` cookie) | `selectActiveMembership()` validates requested company ID solely against DB-queried `company_members` for `auth.uid()`, ignoring spoofed or suspended company IDs. | Verified (Vitest) |
+| 6-tier Role Hierarchy (`super_admin`, `owner`, `admin`, `manager`, `team_lead`, `worker`) | Enforced identically in TypeScript (`canManageMemberRole`, `requireRole`) AND PostgreSQL RLS policies (`company_members_insert_admin`, `company_members_update_admin`, `is_company_owner`, `is_company_governance_admin`). | Verified (Vitest + SQL) |
+| Platform Admin Isolation | Cross-tenant overview on `/super-admin/platform` uses `public.platform_admins` + `get_platform_organizations_overview()`, preventing any organization `super_admin` or `owner` from reading other tenants. | Verified |
+| Billing & Seat Quota Enforcement | Server actions (`createEmployeeAction`, `createProjectAction`, `createTaskAction`) and `/api/admin/employees/import` enforce plan limits server-side before creating records. | Verified (Vitest) |
+| Stripe Webhook Safety | `/api/billing/webhook/stripe` rejects requests when `STRIPE_WEBHOOK_SECRET` is unset (`503`) or signature headers are missing (`400`); never applies unverified billing transitions. | Verified (Playwright) |
+| Authentication Model | Email/password + verification + reset password cleanly enforced; mandatory TOTP/MFA completely removed across proxy, routes, UI, and DB settings. | Verified (Vitest + Playwright) |
 
 ## 3. Security Control Matrix
 
-| Control | Verification |
-|---|---|
-| Anonymous access to private routes | Redirected to `/login` by `src/proxy.ts` and `requireAuthContext()`; verified by Playwright. |
-| Unauthenticated API calls | Return `401` JSON (`export`, `bulk/template`, `bulk/parse`, `bulk/import`, `attachments`, `cron`). |
-| Worker access to Admin routes/APIs | Redirected to `/worker` in SSR; `403` JSON on admin APIs and service layer; verified by Vitest & Playwright specs. |
-| Worker tampering with task fields | Blocked by PostgreSQL `BEFORE UPDATE` trigger `enforce_task_update_permissions` + RLS. |
-| Service-role credential isolation | `createAdminClient()` is strictly server-only (`src/lib/supabase/admin.ts`) and never imported by client components. |
-| Cron endpoint authentication | `/api/cron/recurring-tasks` validates `Authorization: Bearer <CRON_SECRET>` using `crypto.timingSafeEqual`. |
+- **Anonymous Routes**: Redirected to `/login` by `src/proxy.ts` and `requireAuthContext()` (`Playwright` verified across all admin, super-admin, billing, platform, and worker routes).
+- **Unauthenticated APIs**: Return `401` JSON (`Playwright` verified across report CSV/Excel exports, bulk employee/task import, search, task details, and cron `401/500`).
+- **Suspended Users**: Blocked by `resolveSessionRedirect` (`/suspended`) and PostgreSQL `is_active_company_member()`.
+- **HTTP Headers**: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, and strict `Permissions-Policy` in `frontend/next.config.ts`.
 
-## 4. Residual Risks / Operational Notes
-- Rate limiting (`src/lib/rate-limit.ts`) uses per-instance in-memory buckets; for high-scale multi-region deployments, back this with Upstash Redis alongside Supabase Auth rate limits.
-- `CRON_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` must be configured in production Vercel environment variables for automated background recurring task generation.
+## 4. Residual Operational Notes
+- `src/lib/rate-limit.ts` uses per-instance in-memory sliding windows; multi-region production scale can pair this with Redis alongside Supabase Auth rate limits.
+- Configure `CRON_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY`/`STRIPE_WEBHOOK_SECRET` (for live paid checkouts), and `RESEND_API_KEY` (for email delivery) in production deployment settings.

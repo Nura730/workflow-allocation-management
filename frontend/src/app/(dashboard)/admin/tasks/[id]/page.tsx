@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
-import { isTaskOverdue } from "@/lib/permissions/roles";
+import {isTaskOverdue, ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import { formatDateOnly, formatDateTime } from "@/lib/format";
 import {
   decideCancellationAction,
@@ -43,7 +43,7 @@ export default async function AdminTaskDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
   const { id } = await params;
   const supabase = await createClient();
 

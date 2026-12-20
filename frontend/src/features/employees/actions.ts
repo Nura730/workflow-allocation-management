@@ -4,13 +4,14 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient, hasServiceRoleKey } from "@/lib/supabase/admin";
 import { requireRole } from "@/lib/auth/session";
-import { canManageMemberRole } from "@/lib/permissions/roles";
+import {canManageMemberRole, ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import {
   createDepartmentSchema,
   createEmployeeSchema,
   updateEmployeeSchema,
 } from "@/lib/validations/employees";
 import { strongPasswordSchema } from "@/lib/validations/auth";
+import { checkCompanyQuota } from "@/features/billing/service";
 import type { ActionState } from "@/features/auth/actions";
 import type { MemberStatus, UserRole } from "@/types/database";
 
@@ -18,7 +19,7 @@ export async function createDepartmentAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
   const parsed = createDepartmentSchema.safeParse({
     name: formData.get("name"),
     description: formData.get("description") ?? "",
@@ -47,7 +48,7 @@ export async function createEmployeeAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
 
   const parsed = createEmployeeSchema.safeParse({
     fullName: formData.get("fullName"),
@@ -67,11 +68,16 @@ export async function createEmployeeAction(
 
   if (!canManageMemberRole(ctx.role, parsed.data.role)) {
     return {
-      error: "Only Super Admins can create Admin or Super Admin accounts.",
+      error: "Your current role does not have permission to assign that role.",
     };
   }
 
   const supabase = await createClient();
+
+  const quota = await checkCompanyQuota(supabase, ctx.company.id, "members", 1);
+  if (!quota.allowed) {
+    return { error: quota.reason ?? "Member seat limit reached." };
+  }
 
   if (parsed.data.departmentId) {
     const { data: dept } = await supabase
@@ -201,7 +207,7 @@ export async function updateEmployeeAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
 
   const parsed = updateEmployeeSchema.safeParse({
     memberId: formData.get("memberId"),
@@ -299,7 +305,7 @@ export async function updateEmployeeAction(
 }
 
 export async function toggleEmployeeStatusAction(formData: FormData) {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
   const memberId = String(formData.get("memberId") ?? "");
   const nextStatus = String(formData.get("nextStatus") ?? "") as MemberStatus;
 

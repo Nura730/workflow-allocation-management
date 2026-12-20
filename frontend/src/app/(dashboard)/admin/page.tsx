@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
-import { isTaskOverdue } from "@/lib/permissions/roles";
+import {isTaskOverdue, ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import { formatDateOnly, formatDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
@@ -37,7 +37,7 @@ import {
 import type { TaskStatus } from "@/types/database";
 
 export default async function AdminDashboardPage() {
-  const ctx = await requireRole(["super_admin", "admin"], "/admin");
+  const ctx = await requireRole(ADMIN_PANEL_ROLES, "/admin");
   const supabase = await createClient();
 
   const [

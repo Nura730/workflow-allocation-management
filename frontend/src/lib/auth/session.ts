@@ -7,13 +7,21 @@ import {
   getDefaultDashboardPath,
   resolveSessionRedirect,
 } from "@/lib/permissions/roles";
+import {
+  selectActiveMembership,
+  toOrganizationSummaries,
+  type MemberWithCompany,
+} from "@/lib/auth/membership-selector";
 import type {
   Company,
   CompanyMember,
   LanguageCode,
+  OrganizationMembershipSummary,
   Profile,
   UserRole,
 } from "@/types/database";
+
+export const ACTIVE_ORG_COOKIE = "wf_company_id";
 
 export interface AuthContext {
   userId: string;
@@ -23,6 +31,7 @@ export interface AuthContext {
   company: Company | null;
   role: UserRole | null;
   language: LanguageCode;
+  memberships: OrganizationMembershipSummary[];
 }
 
 export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
@@ -37,30 +46,32 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
     return null;
   }
 
+  const cookieStore = await cookies();
+  const preferredCompanyId = cookieStore.get(ACTIVE_ORG_COOKIE)?.value ?? null;
+
   const [{ data: profile }, { data: initialMembers }] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
     supabase
       .from("company_members")
       .select("*, department:departments(*), company:companies(*)")
       .eq("user_id", user.id)
-      .order("created_at", { ascending: true })
-      .limit(1),
+      .order("created_at", { ascending: true }),
   ]);
 
-  type MemberWithCompany = CompanyMember & { company?: Company | null };
-  let rawMember = (initialMembers?.[0] as MemberWithCompany | undefined) ?? null;
+  let allMembers = ((initialMembers ?? []) as MemberWithCompany[]).filter(Boolean);
 
   // Auto-claim any pre-provisioned invited membership matching the signed-in email
-  if (!rawMember) {
+  if (allMembers.length === 0) {
     await supabase.rpc("claim_pending_membership");
     const { data: claimedMembers } = await supabase
       .from("company_members")
       .select("*, department:departments(*), company:companies(*)")
       .eq("user_id", user.id)
-      .order("created_at", { ascending: true })
-      .limit(1);
-    rawMember = (claimedMembers?.[0] as MemberWithCompany | undefined) ?? null;
+      .order("created_at", { ascending: true });
+    allMembers = ((claimedMembers ?? []) as MemberWithCompany[]).filter(Boolean);
   }
+
+  const rawMember = selectActiveMembership(allMembers, preferredCompanyId);
 
   let company: Company | null = rawMember?.company ?? null;
   if (rawMember && !company) {
@@ -79,7 +90,6 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
       })(rawMember)
     : null;
 
-  const cookieStore = await cookies();
   const langCookie = cookieStore.get("wf_lang")?.value;
   const language: LanguageCode =
     langCookie === "ta" || langCookie === "en"
@@ -91,6 +101,7 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
           : "en";
 
   const role = member?.role ?? null;
+  const memberships = toOrganizationSummaries(allMembers);
 
   return {
     userId: user.id,
@@ -100,6 +111,7 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
     company,
     role,
     language,
+    memberships,
   };
 });
 

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthContext, requireRole } from "@/lib/auth/session";
-import { isAdminRole } from "@/lib/permissions/roles";
+import {isAdminRole, ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import {
   supportTicketCommentSchema,
   supportTicketSchema,
@@ -55,7 +55,7 @@ export async function createSupportTicketAction(
     .select("user_id")
     .eq("company_id", ctx.company.id)
     .eq("status", "active")
-    .in("role", ["super_admin", "admin"])
+    .in("role", ADMIN_PANEL_ROLES)
     .not("user_id", "is", null);
 
   const adminIds = (admins ?? [])
@@ -84,7 +84,7 @@ export async function updateSupportTicketAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
 
   const parsed = supportTicketUpdateSchema.safeParse({
     ticketId: formData.get("ticketId"),
@@ -116,7 +116,7 @@ export async function updateSupportTicketAction(
       .eq("company_id", ctx.company.id)
       .eq("user_id", parsed.data.assignedTo)
       .eq("status", "active")
-      .in("role", ["super_admin", "admin"])
+      .in("role", ADMIN_PANEL_ROLES)
       .maybeSingle();
 
     if (!assignee) {
@@ -228,7 +228,7 @@ export async function addSupportTicketCommentAction(
         .select("user_id")
         .eq("company_id", ctx.company.id)
         .eq("status", "active")
-        .in("role", ["super_admin", "admin"])
+        .in("role", ADMIN_PANEL_ROLES)
         .not("user_id", "is", null);
       for (const a of admins ?? []) {
         if (a.user_id) targetAdminIds.push(a.user_id);

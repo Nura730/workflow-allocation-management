@@ -11,8 +11,10 @@ import {
   CheckSquare,
   ChevronRight,
   ClipboardCheck,
+  CreditCard,
   FileSpreadsheet,
   FolderKanban,
+  Globe,
   Languages,
   LayoutDashboard,
   LayoutTemplate,
@@ -23,6 +25,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Plus,
   Repeat,
   Search,
   ShieldCheck,
@@ -34,10 +37,19 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { getDictionary } from "@/lib/i18n/dictionary";
 import {
+  getDefaultDashboardPath,
+  isAdminRole,
+  isGovernanceAdmin,
+} from "@/lib/permissions/roles";
+import {
   CommandPalette,
   type PaletteNavOption,
 } from "@/components/layouts/command-palette";
-import type { LanguageCode, UserRole } from "@/types/database";
+import type {
+  LanguageCode,
+  OrganizationMembershipSummary,
+  UserRole,
+} from "@/types/database";
 
 interface NavItem {
   href: string;
@@ -51,7 +63,9 @@ interface NavGroup {
 }
 
 interface AppShellProps {
+  companyId: string;
   companyName: string;
+  memberships: OrganizationMembershipSummary[];
   userName: string;
   userEmail: string;
   employeeCode: string;
@@ -61,6 +75,7 @@ interface AppShellProps {
   children: React.ReactNode;
   onSignOut: () => Promise<void>;
   onSwitchLanguage: (lang: LanguageCode) => Promise<void>;
+  onSwitchOrganization: (companyId: string) => Promise<unknown>;
 }
 
 const emptySubscribe = () => () => {};
@@ -120,7 +135,9 @@ function useSidebarCollapsed() {
 }
 
 export function AppShell({
+  companyId,
   companyName,
+  memberships,
   userName,
   userEmail,
   employeeCode,
@@ -130,12 +147,14 @@ export function AppShell({
   children,
   onSignOut,
   onSwitchLanguage,
+  onSwitchOrganization,
 }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const dict = getDictionary(language);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [paletteOpen, setPaletteOpen] = React.useState(false);
+  const [switchingOrg, setSwitchingOrg] = React.useState(false);
   const { isDark, toggleTheme } = useThemeState();
   const { collapsed, toggle: toggleSidebar } = useSidebarCollapsed();
   const isMac = React.useSyncExternalStore(
@@ -172,9 +191,19 @@ export function AppShell({
               icon: <Building2 className="size-4 shrink-0" />,
             },
             {
+              href: "/super-admin/platform",
+              label: dict.nav.platform,
+              icon: <Globe className="size-4 shrink-0" />,
+            },
+            {
               href: "/super-admin/audit",
               label: dict.nav.audit,
               icon: <ShieldCheck className="size-4 shrink-0" />,
+            },
+            {
+              href: "/admin/billing",
+              label: dict.nav.billing,
+              icon: <CreditCard className="size-4 shrink-0" />,
             },
           ],
         },
@@ -256,7 +285,16 @@ export function AppShell({
       ];
     }
 
-    if (role === "admin") {
+    if (isAdminRole(role)) {
+      const governanceItems: NavItem[] = isGovernanceAdmin(role)
+        ? [
+            {
+              href: "/admin/billing",
+              label: dict.nav.billing,
+              icon: <CreditCard className="size-4 shrink-0" />,
+            },
+          ]
+        : [];
       return [
         {
           label: dict.navGroups.operations,
@@ -336,6 +374,7 @@ export function AppShell({
               label: dict.nav.notifications,
               icon: <Bell className="size-4 shrink-0" />,
             },
+            ...governanceItems,
           ],
         },
       ];
@@ -409,12 +448,17 @@ export function AppShell({
     return prefixMatch?.label ?? dict.nav.overview;
   }, [navGroups, pathname, dict.nav.overview]);
 
-  const homeHref =
-    role === "super_admin"
-      ? "/super-admin"
-      : role === "admin"
-        ? "/admin"
-        : "/worker";
+  const homeHref = getDefaultDashboardPath(role);
+
+  async function handleOrgChange(nextCompanyId: string) {
+    if (!nextCompanyId || nextCompanyId === companyId || switchingOrg) return;
+    setSwitchingOrg(true);
+    try {
+      await onSwitchOrganization(nextCompanyId);
+    } finally {
+      setSwitchingOrg(false);
+    }
+  }
 
   const handleLanguageSwitch = React.useCallback(async () => {
     const nextLang: LanguageCode = language === "en" ? "ta" : "en";
@@ -480,6 +524,42 @@ export function AppShell({
             className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3"
             aria-label="Primary navigation"
           >
+            {!isCompact ? (
+              <div className="space-y-1.5 rounded-lg border border-sidebar-border bg-background/60 p-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Organization
+                  </span>
+                  <Link
+                    href="/onboarding?mode=new"
+                    onClick={() => setMobileOpen(false)}
+                    className="inline-flex items-center gap-0.5 text-[10px] font-medium text-primary hover:underline"
+                    title="Create new organization"
+                  >
+                    <Plus className="size-3" /> New
+                  </Link>
+                </div>
+                {memberships.length > 1 ? (
+                  <select
+                    aria-label="Switch organization"
+                    value={companyId}
+                    disabled={switchingOrg}
+                    onChange={(e) => void handleOrgChange(e.target.value)}
+                    className="w-full truncate rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {memberships.map((m) => (
+                      <option key={m.companyId} value={m.companyId}>
+                        {m.companyName} ({dict.roles[m.role]})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="truncate text-xs font-medium text-foreground">
+                    {companyName}
+                  </div>
+                )}
+              </div>
+            ) : null}
             {navGroups.map((group) => (
               <div key={group.label} className="space-y-0.5">
                 {!isCompact ? (

@@ -84,7 +84,9 @@ test.describe("Public routes, Auth UI & Anonymous Security Gates", () => {
       "/dashboard",
       "/super-admin",
       "/super-admin/audit",
+      "/super-admin/platform",
       "/admin",
+      "/admin/billing",
       "/admin/employees",
       "/admin/projects",
       "/admin/tasks",
@@ -118,6 +120,20 @@ test.describe("Public routes, Auth UI & Anonymous Security Gates", () => {
       "/api/admin/reports/export?format=excel&reportType=employee_performance"
     );
     expect(reportsRes.status()).toBe(401);
+
+    const reportsCsvRes = await request.get(
+      "/api/admin/reports/export?format=csv&reportType=employee_performance"
+    );
+    expect(reportsCsvRes.status()).toBe(401);
+
+    const empTemplateRes = await request.get("/api/admin/employees/import");
+    expect(empTemplateRes.status()).toBe(401);
+
+    const empImportRes = await request.post("/api/admin/employees/import");
+    expect(empImportRes.status()).toBe(401);
+
+    const stripeWebhookRes = await request.post("/api/billing/webhook/stripe");
+    expect([400, 501, 503]).toContain(stripeWebhookRes.status());
 
     const templateRes = await request.get("/api/admin/tasks/bulk/template");
     expect(templateRes.status()).toBe(401);

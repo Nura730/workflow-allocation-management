@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
+import { getDictionary } from "@/lib/i18n/dictionary";
+import { isAdminRole } from "@/lib/permissions/roles";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import {
@@ -61,9 +63,8 @@ export default async function SuperAdminPage() {
   ]);
 
   const allMembers = members ?? [];
-  const admins = allMembers.filter(
-    (m) => m.role === "super_admin" || m.role === "admin"
-  );
+  const admins = allMembers.filter((m) => isAdminRole(m.role as never));
+  const rolesDict = getDictionary(ctx.language).roles;
   const suspendedCount = allMembers.filter((m) => m.status === "suspended").length;
 
   return (
@@ -156,7 +157,7 @@ export default async function SuperAdminPage() {
                   </div>
                   <p className="truncate text-xs text-muted-foreground">
                     {admin.email} ·{" "}
-                    {admin.role === "super_admin" ? "Super Admin" : "Admin"}
+                    {rolesDict[admin.role as keyof typeof rolesDict] ?? admin.role}
                   </p>
                 </div>
                 <MemberStatusBadge status={admin.status} />

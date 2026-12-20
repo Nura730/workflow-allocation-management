@@ -3,18 +3,20 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
+import { ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import {
   createClientSchema,
   createProjectSchema,
   updateProjectStatusSchema,
 } from "@/lib/validations/projects";
+import { checkCompanyQuota } from "@/features/billing/service";
 import type { ActionState } from "@/features/auth/actions";
 
 export async function createClientAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
 
   const parsed = createClientSchema.safeParse({
     name: formData.get("name"),
@@ -63,7 +65,7 @@ export async function createProjectAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
 
   const parsed = createProjectSchema.safeParse({
     name: formData.get("name"),
@@ -78,6 +80,40 @@ export async function createProjectAction(
   }
 
   const supabase = await createClient();
+
+  const quota = await checkCompanyQuota(supabase, ctx.company.id, "projects", 1);
+  if (!quota.allowed) {
+    return { error: quota.reason ?? "Project quota reached." };
+  }
+
+  if (parsed.data.clientId) {
+    const { data: client } = await supabase
+      .from("clients")
+      .select("id")
+      .eq("id", parsed.data.clientId)
+      .eq("company_id", ctx.company.id)
+      .maybeSingle();
+
+    if (!client) {
+      return { error: "Selected client does not belong to your organization." };
+    }
+  }
+
+  if (parsed.data.managerId) {
+    const { data: manager } = await supabase
+      .from("company_members")
+      .select("user_id")
+      .eq("company_id", ctx.company.id)
+      .eq("user_id", parsed.data.managerId)
+      .eq("status", "active")
+      .maybeSingle();
+
+    if (!manager) {
+      return {
+        error: "Selected project manager must be an active member of your organization.",
+      };
+    }
+  }
 
   const { data: created, error } = await supabase
     .from("projects")
@@ -115,7 +151,7 @@ export async function createProjectAction(
 }
 
 export async function updateProjectStatusAction(formData: FormData) {
-  const ctx = await requireRole(["super_admin", "admin"]);
+  const ctx = await requireRole(ADMIN_PANEL_ROLES);
   const parsed = updateProjectStatusSchema.safeParse({
     projectId: formData.get("projectId"),
     status: formData.get("status"),

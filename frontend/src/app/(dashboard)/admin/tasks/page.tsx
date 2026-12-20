@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
+import { ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
 import { getDefaultDeadlineInput } from "@/lib/format";
 import { TasksClient, type AdminTaskRow } from "./tasks-client";
 import type {
@@ -26,7 +27,7 @@ export default async function AdminTasksPage({
 }: {
   searchParams: Promise<{ new?: string; filter?: string }>;
 }) {
-  const ctx = await requireRole(["super_admin", "admin"], "/admin/tasks");
+  const ctx = await requireRole(ADMIN_PANEL_ROLES, "/admin/tasks");
   const sp = await searchParams;
   const supabase = await createClient();
 
