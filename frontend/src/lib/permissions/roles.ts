@@ -21,6 +21,17 @@ export const ADMIN_PANEL_ROLES: UserRole[] = [
 ];
 
 /**
+ * Management tiers permitted to administer employees, departments, clients,
+ * projects, and company-wide announcements.
+ */
+export const MANAGEMENT_ROLES: UserRole[] = [
+  "super_admin",
+  "owner",
+  "admin",
+  "manager",
+];
+
+/**
  * Roles permitted to manage workspace billing, plans, and governance settings.
  */
 export const BILLING_ROLES: UserRole[] = ["super_admin", "owner", "admin"];

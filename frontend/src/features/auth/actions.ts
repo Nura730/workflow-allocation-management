@@ -12,6 +12,7 @@ import {
   signupSchema,
 } from "@/lib/validations/auth";
 import { ACTIVE_ORG_COOKIE, recordLoginActivity } from "@/lib/auth/session";
+import { selectActiveMembership, type MemberWithCompany } from "@/lib/auth/membership-selector";
 import { getDefaultDashboardPath } from "@/lib/permissions/roles";
 import type { LanguageCode, UserRole } from "@/types/database";
 
@@ -73,21 +74,35 @@ export async function loginAction(
   // Claim any pending invitation if present
   await supabase.rpc("claim_pending_membership");
 
-  const { data: member } = await supabase
+  const cookieStore = await cookies();
+  const preferredCompanyId = cookieStore.get(ACTIVE_ORG_COOKIE)?.value ?? null;
+
+  const { data: allMembers } = await supabase
     .from("company_members")
-    .select("company_id, status")
+    .select("*")
     .eq("user_id", data.user.id)
-    .limit(1)
-    .maybeSingle();
+    .order("created_at", { ascending: true });
+
+  const memberList = (allMembers ?? []) as MemberWithCompany[];
+  const selectedMember = selectActiveMembership(memberList, preferredCompanyId);
 
   await recordLoginActivity(
     data.user.id,
-    member?.company_id ?? null,
+    selectedMember?.company_id ?? null,
     "password_login"
   );
 
-  if (member?.status === "suspended") {
+  if (memberList.length > 0 && memberList.every((m) => m.status === "suspended")) {
     redirect("/suspended");
+  }
+
+  if (selectedMember?.company_id) {
+    cookieStore.set(ACTIVE_ORG_COOKIE, selectedMember.company_id, {
+      path: "/",
+      maxAge: 60 * 60 * 24 * 365,
+      sameSite: "lax",
+      httpOnly: true,
+    });
   }
 
   const nextPath = String(formData.get("next") ?? "").trim();

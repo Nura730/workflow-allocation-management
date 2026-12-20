@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
-import { ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
+import { MANAGEMENT_ROLES } from "@/lib/permissions/roles";
 import {
   createClientSchema,
   createProjectSchema,
@@ -16,7 +16,7 @@ export async function createClientAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(ADMIN_PANEL_ROLES);
+  const ctx = await requireRole(MANAGEMENT_ROLES);
 
   const parsed = createClientSchema.safeParse({
     name: formData.get("name"),
@@ -65,7 +65,7 @@ export async function createProjectAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(ADMIN_PANEL_ROLES);
+  const ctx = await requireRole(MANAGEMENT_ROLES);
 
   const parsed = createProjectSchema.safeParse({
     name: formData.get("name"),
@@ -151,7 +151,7 @@ export async function createProjectAction(
 }
 
 export async function updateProjectStatusAction(formData: FormData) {
-  const ctx = await requireRole(ADMIN_PANEL_ROLES);
+  const ctx = await requireRole(MANAGEMENT_ROLES);
   const parsed = updateProjectStatusSchema.safeParse({
     projectId: formData.get("projectId"),
     status: formData.get("status"),

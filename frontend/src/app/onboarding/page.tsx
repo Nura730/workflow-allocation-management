@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
 import { getAuthContext } from "@/lib/auth/session";
 import { getDefaultDashboardPath } from "@/lib/permissions/roles";
 import { OnboardingForm } from "./onboarding-form";
@@ -9,6 +10,9 @@ async function OnboardingGate({
 }: {
   searchParams: Promise<{ mode?: string }>;
 }) {
+  const supabase = await createClient();
+  await supabase.rpc("claim_pending_membership");
+
   const [ctx, resolved] = await Promise.all([getAuthContext(), searchParams]);
   if (!ctx) {
     redirect("/login");

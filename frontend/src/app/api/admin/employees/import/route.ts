@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthContext } from "@/lib/auth/session";
-import { isAdminRole } from "@/lib/permissions/roles";
+import { MANAGEMENT_ROLES } from "@/lib/permissions/roles";
 import { parseCsvText, type ParsedSpreadsheet } from "@/lib/bulk-import/parser";
 import { parseExcelBuffer } from "@/lib/bulk-import/excel-server";
 import {
@@ -18,7 +18,7 @@ export async function GET() {
   if (!ctx || !ctx.member || !ctx.company || !ctx.role) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (ctx.member.status !== "active" || !isAdminRole(ctx.role)) {
+  if (ctx.member.status !== "active" || !MANAGEMENT_ROLES.includes(ctx.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -38,7 +38,7 @@ export async function POST(request: Request) {
   if (!ctx || !ctx.member || !ctx.company || !ctx.role) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (ctx.member.status !== "active" || !isAdminRole(ctx.role)) {
+  if (ctx.member.status !== "active" || !MANAGEMENT_ROLES.includes(ctx.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

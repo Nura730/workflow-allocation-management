@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient, hasServiceRoleKey } from "@/lib/supabase/admin";
 import { requireRole } from "@/lib/auth/session";
-import {canManageMemberRole, ADMIN_PANEL_ROLES } from "@/lib/permissions/roles";
+import { canManageMemberRole, MANAGEMENT_ROLES } from "@/lib/permissions/roles";
 import {
   createDepartmentSchema,
   createEmployeeSchema,
@@ -19,7 +19,7 @@ export async function createDepartmentAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(ADMIN_PANEL_ROLES);
+  const ctx = await requireRole(MANAGEMENT_ROLES);
   const parsed = createDepartmentSchema.safeParse({
     name: formData.get("name"),
     description: formData.get("description") ?? "",
@@ -48,7 +48,7 @@ export async function createEmployeeAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(ADMIN_PANEL_ROLES);
+  const ctx = await requireRole(MANAGEMENT_ROLES);
 
   const parsed = createEmployeeSchema.safeParse({
     fullName: formData.get("fullName"),
@@ -207,7 +207,7 @@ export async function updateEmployeeAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(ADMIN_PANEL_ROLES);
+  const ctx = await requireRole(MANAGEMENT_ROLES);
 
   const parsed = updateEmployeeSchema.safeParse({
     memberId: formData.get("memberId"),
@@ -305,7 +305,7 @@ export async function updateEmployeeAction(
 }
 
 export async function toggleEmployeeStatusAction(formData: FormData) {
-  const ctx = await requireRole(ADMIN_PANEL_ROLES);
+  const ctx = await requireRole(MANAGEMENT_ROLES);
   const memberId = String(formData.get("memberId") ?? "");
   const nextStatus = String(formData.get("nextStatus") ?? "") as MemberStatus;
 

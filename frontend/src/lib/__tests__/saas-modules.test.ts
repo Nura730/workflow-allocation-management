@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  MANAGEMENT_ROLES,
   canAccessRoutePrefix,
   canManageMemberRole,
   getAssignableRoles,
@@ -8,6 +9,7 @@ import {
   isGovernanceAdmin,
   isOrganizationOwner,
 } from "@/lib/permissions/roles";
+import { getPaymentProviderStatus } from "@/lib/billing/stripe-adapter";
 import { selectActiveMembership } from "@/lib/auth/membership-selector";
 import {
   DEFAULT_SUBSCRIPTION_PLANS,
@@ -73,9 +75,19 @@ describe("6-tier SaaS RBAC & route permissions", () => {
     expect(canManageMemberRole("worker", "worker")).toBe(false);
 
     expect(getAssignableRoles("manager")).toEqual(["team_lead", "worker"]);
+    expect(getAssignableRoles("team_lead")).toEqual([]);
+    expect(MANAGEMENT_ROLES).toEqual(["super_admin", "owner", "admin", "manager"]);
+    expect(MANAGEMENT_ROLES.includes("team_lead")).toBe(false);
     expect(isAdminRole("team_lead")).toBe(true);
     expect(isGovernanceAdmin("team_lead")).toBe(false);
     expect(isOrganizationOwner("owner")).toBe(true);
+  });
+
+  it("reports Stripe unconfigured cleanly when secret env keys are absent", () => {
+    const status = getPaymentProviderStatus();
+    expect(status.provider).toBe("stripe");
+    expect(status.configured).toBe(false);
+    expect(status.missingVariables).toContain("STRIPE_SECRET_KEY");
   });
 
   it("gates billing and platform admin routes correctly", () => {

@@ -284,10 +284,24 @@ export function BillingClient({
                       type="submit"
                       size="sm"
                       variant={isCurrent ? "outline" : "default"}
-                      disabled={isCurrent || isPending || !snapshot.schemaReady}
+                      disabled={
+                        isCurrent ||
+                        isPending ||
+                        !snapshot.schemaReady ||
+                        (plan.id !== "free_trial" && !paymentProvider.configured)
+                      }
+                      title={
+                        plan.id !== "free_trial" && !paymentProvider.configured
+                          ? "Configure STRIPE_SECRET_KEY to enable paid upgrades"
+                          : undefined
+                      }
                       className="w-full"
                     >
-                      {isCurrent ? "Current Plan" : `Select ${plan.name}`}
+                      {isCurrent
+                        ? "Current Plan"
+                        : plan.id !== "free_trial" && !paymentProvider.configured
+                          ? "Requires Stripe Setup"
+                          : `Select ${plan.name}`}
                     </Button>
                   </form>
                 ) : (

@@ -306,34 +306,36 @@ export function EmployeesClient({
           { label: "Employees" },
         ]}
         actions={
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setDeptOpen(true)}
-            >
-              <Building className="size-3.5" />
-              Add Department
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setImportOpen(true)}
-            >
-              <Upload className="size-3.5" />
-              Import CSV / Excel
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => setCreateOpen(true)}
-            >
-              <UserPlus className="size-3.5" />
-              Add Employee
-            </Button>
-          </>
+          assignableRoles.length > 0 ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDeptOpen(true)}
+              >
+                <Building className="size-3.5" />
+                Add Department
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setImportOpen(true)}
+              >
+                <Upload className="size-3.5" />
+                Import CSV / Excel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setCreateOpen(true)}
+              >
+                <UserPlus className="size-3.5" />
+                Add Employee
+              </Button>
+            </>
+          ) : null
         }
       />
 

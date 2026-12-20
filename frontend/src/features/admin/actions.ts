@@ -21,7 +21,7 @@ export async function updateCompanySettingsAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const ctx = await requireRole(["super_admin"]);
+  const ctx = await requireRole(["super_admin", "owner"]);
 
   const parsed = updateCompanySchema.safeParse({
     name: formData.get("name"),

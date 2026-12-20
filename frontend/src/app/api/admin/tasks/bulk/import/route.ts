@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthContext } from "@/lib/auth/session";
+import { checkCompanyQuota } from "@/features/billing/service";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { executeBulkTaskImport } from "@/features/tasks/bulk-import";
 
@@ -60,6 +61,20 @@ export async function POST(request: Request) {
   }
 
   const supabase = await createClient();
+
+  const quota = await checkCompanyQuota(
+    supabase,
+    ctx.company.id,
+    "tasks",
+    parsed.data.rows.length
+  );
+  if (!quota.allowed) {
+    return NextResponse.json(
+      { error: quota.reason ?? "Task quota reached for your active plan." },
+      { status: 403 }
+    );
+  }
+
   const result = await executeBulkTaskImport(
     supabase,
     {
