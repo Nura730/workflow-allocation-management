@@ -112,6 +112,13 @@ async function main() {
     .single();
   if (orgBErr || !orgB) throw new Error(orgBErr?.message ?? "Org B failed");
 
+  // Archive leftover E2E synthetic projects from prior staging runs so Org A stays cleanly under Free Trial project cap
+  await admin
+    .from("projects")
+    .update({ status: "archived" })
+    .eq("company_id", orgA.id)
+    .ilike("name", "E2E Project %");
+
   const userIds = {};
   for (const r of roles) {
     const uid = await ensureUser(admin, r.email, pw, r.name);

@@ -3,6 +3,8 @@ import ExcelJS from "exceljs";
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL;
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD;
+const SUPER_ADMIN_EMAIL = process.env.E2E_SUPER_ADMIN_EMAIL;
+const SUPER_ADMIN_PASSWORD = process.env.E2E_SUPER_ADMIN_PASSWORD;
 const OWNER_EMAIL = process.env.E2E_OWNER_EMAIL;
 const OWNER_PASSWORD = process.env.E2E_OWNER_PASSWORD;
 const MANAGER_EMAIL = process.env.E2E_MANAGER_EMAIL;
@@ -452,6 +454,24 @@ test.describe("Full Authenticated End-to-End Business Workflows", () => {
       await signIn(page, ORG2_ADMIN_EMAIL, ORG2_ADMIN_PASSWORD);
       await page.goto("/admin/tasks");
       await expect(page.getByText(taskTitle)).toHaveCount(0);
+      await signOut(page);
+    }
+
+    // 7. Optional Super Admin governance & platform isolation check (6th role)
+    if (SUPER_ADMIN_EMAIL && SUPER_ADMIN_PASSWORD) {
+      await signIn(page, SUPER_ADMIN_EMAIL, SUPER_ADMIN_PASSWORD);
+      await page.goto("/super-admin");
+      await expect(
+        page.getByRole("heading", { name: /Super Admin Console/i })
+      ).toBeVisible();
+      await page.goto("/super-admin/audit");
+      await expect(
+        page.getByRole("heading", { name: "Audit & Login Activity" })
+      ).toBeVisible();
+      await page.goto("/super-admin/platform");
+      await expect(
+        page.getByText(/Tenant Isolation Enforced/i)
+      ).toBeVisible();
       await signOut(page);
     }
   });
