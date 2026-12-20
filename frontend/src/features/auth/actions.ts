@@ -348,6 +348,8 @@ export async function switchOrganizationAction(
 export async function signOutAction(): Promise<void> {
   const supabase = await createClient();
   await supabase.auth.signOut();
+  const cookieStore = await cookies();
+  cookieStore.delete(ACTIVE_ORG_COOKIE);
   redirect("/login");
 }
 

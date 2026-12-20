@@ -146,21 +146,27 @@ async function main() {
     { onConflict: "company_id,email" }
   );
 
-  // Live RLS verification checks using user JWT clients (NOT service role)
+  // Live RLS + DML privilege verification checks using user JWT clients (NOT service role)
   const ownerClient = createClient(url, anonKey);
-  await ownerClient.auth.signInWithPassword({ email: roles[0].email, password: pw });
+  const { error: ownerAuthErr } = await ownerClient.auth.signInWithPassword({ email: roles[0].email, password: pw });
+  if (ownerAuthErr) throw new Error(`Owner auth failed: ${ownerAuthErr.message}`);
 
-  const { error: subTamperErr } = await ownerClient
+  const { data: tamperData, error: subTamperErr } = await ownerClient
     .from("company_subscriptions")
     .update({ plan_id: "enterprise", status: "active" })
-    .eq("company_id", orgA.id);
+    .eq("company_id", orgA.id)
+    .select("plan_id");
 
-  if (!subTamperErr) {
+  if (!subTamperErr && Array.isArray(tamperData) && tamperData.length > 0) {
     throw new Error("SECURITY FAILURE: Owner could directly mutate company_subscriptions via PostgREST!");
+  }
+  if (!subTamperErr) {
+    throw new Error("SECURITY NOTE: company_subscriptions UPDATE returned 0 rows instead of explicit 42501 denial.");
   }
 
   const org2Client = createClient(url, anonKey);
-  await org2Client.auth.signInWithPassword({ email: orgBAdminEmail, password: pw });
+  const { error: org2AuthErr } = await org2Client.auth.signInWithPassword({ email: orgBAdminEmail, password: pw });
+  if (org2AuthErr) throw new Error(`Org2 auth failed: ${org2AuthErr.message}`);
   const { data: leakedOrgARows } = await org2Client
     .from("company_members")
     .select("id")
@@ -171,7 +177,8 @@ async function main() {
   }
 
   const leadClient = createClient(url, anonKey);
-  await leadClient.auth.signInWithPassword({ email: roles[3].email, password: pw });
+  const { error: leadAuthErr } = await leadClient.auth.signInWithPassword({ email: roles[3].email, password: pw });
+  if (leadAuthErr) throw new Error(`Team lead auth failed: ${leadAuthErr.message}`);
   const { error: leadProjectErr } = await leadClient.from("projects").insert({
     company_id: orgA.id,
     name: "Unauthorized Lead Project",
@@ -179,6 +186,48 @@ async function main() {
   });
   if (!leadProjectErr) {
     throw new Error("SECURITY FAILURE: team_lead inserted project directly via PostgREST!");
+  }
+
+  // Verify Worker cannot escalate own role via PostgREST
+  const workerClient = createClient(url, anonKey);
+  const { error: workerAuthErr } = await workerClient.auth.signInWithPassword({ email: roles[4].email, password: pw });
+  if (workerAuthErr) throw new Error(`Worker auth failed: ${workerAuthErr.message}`);
+  const { error: workerEscalateErr, data: workerEscData } = await workerClient
+    .from("company_members")
+    .update({ role: "owner" })
+    .eq("user_id", userIds.worker)
+    .select("role");
+  if (!workerEscalateErr && workerEscData && workerEscData.length > 0) {
+    throw new Error("SECURITY FAILURE: Worker escalated own role via PostgREST!");
+  }
+
+  // Verify Free Trial SQL quota trigger blocks 11th project in disposable quota org
+  const { data: quotaOrgId, error: quotaOrgErr } = await ownerClient.rpc("create_additional_organization", {
+    p_company_name: "Disposable Quota Check Org",
+    p_full_name: "Quota Tester",
+  });
+  if (quotaOrgErr || !quotaOrgId) {
+    throw new Error(`Additional organization RPC failed: ${quotaOrgErr?.message}`);
+  }
+  try {
+    for (let i = 1; i <= 10; i += 1) {
+      const { error: pErr } = await ownerClient.from("projects").insert({
+        company_id: quotaOrgId,
+        name: `Quota Project ${i}`,
+        status: "active",
+      });
+      if (pErr) throw new Error(`Quota test project ${i} failed unexpectedly: ${pErr.message}`);
+    }
+    const { error: overQuotaErr } = await ownerClient.from("projects").insert({
+      company_id: quotaOrgId,
+      name: "Quota Project 11",
+      status: "active",
+    });
+    if (!overQuotaErr) {
+      throw new Error("SECURITY FAILURE: PostgreSQL allowed 11th active project on Free Trial (limit 10)!");
+    }
+  } finally {
+    await admin.from("companies").delete().eq("id", quotaOrgId);
   }
 
   console.log("Staging UAT Accounts Ready & Live PostgREST RLS Verified:");

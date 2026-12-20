@@ -3,6 +3,10 @@ import ExcelJS from "exceljs";
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL;
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD;
+const OWNER_EMAIL = process.env.E2E_OWNER_EMAIL;
+const OWNER_PASSWORD = process.env.E2E_OWNER_PASSWORD;
+const MANAGER_EMAIL = process.env.E2E_MANAGER_EMAIL;
+const MANAGER_PASSWORD = process.env.E2E_MANAGER_PASSWORD;
 const WORKER_EMAIL = process.env.E2E_WORKER_EMAIL;
 const WORKER_PASSWORD = process.env.E2E_WORKER_PASSWORD;
 const TEAM_LEAD_EMAIL = process.env.E2E_TEAM_LEAD_EMAIL;
@@ -12,6 +16,11 @@ const ORG2_ADMIN_PASSWORD = process.env.E2E_ORG2_ADMIN_PASSWORD;
 const HAS_E2E_ACCOUNTS = Boolean(
   ADMIN_EMAIL && ADMIN_PASSWORD && WORKER_EMAIL && WORKER_PASSWORD
 );
+
+async function signOut(page: Page) {
+  await page.getByRole("button", { name: /Sign out/i }).click();
+  await expect(page).toHaveURL(/\/login/, { timeout: 15_000 });
+}
 
 async function signIn(page: Page, email: string, password: string) {
   await page.goto("/login");
@@ -169,6 +178,7 @@ test.describe("Full Authenticated End-to-End Business Workflows", () => {
   test("Workflows 1-10: onboarding, allocation, submission, resubmission, bulk import, recurring, reports, announcements, tickets, and worker isolation", async ({
     page,
   }) => {
+    test.setTimeout(120_000);
     const suffix = Date.now();
     const projectTitle = `E2E Project ${suffix}`;
     const taskTitle = `E2E Task ${suffix}`;
@@ -190,11 +200,17 @@ test.describe("Full Authenticated End-to-End Business Workflows", () => {
     await expect(page.getByText(projectTitle)).toBeVisible();
 
     await page.goto("/admin/tasks?new=1");
-    await page.getByLabel("Task Title").fill(taskTitle);
+    await page.getByLabel("Task Title", { exact: true }).fill(taskTitle);
     const workerSelect = page.getByLabel("Assign Worker");
-    const workerOpt = workerSelect.locator("option").nth(1);
-    const workerValue = await workerOpt.getAttribute("value");
-    if (workerValue) await workerSelect.selectOption(workerValue);
+    const targetWorkerVal = await workerSelect.evaluate((sel) => {
+      const selectEl = sel as HTMLSelectElement;
+      const match =
+        Array.from(selectEl.options).find((o) =>
+          /UAT Worker|EMP-0005/i.test(o.text)
+        ) ?? selectEl.options[1];
+      return match?.value ?? "";
+    });
+    if (targetWorkerVal) await workerSelect.selectOption(targetWorkerVal);
     await page.getByRole("button", { name: /Create & Assign/i }).click();
     await expect(page.getByText(taskTitle)).toBeVisible();
 
@@ -213,8 +229,20 @@ test.describe("Full Authenticated End-to-End Business Workflows", () => {
     await page.goto("/admin/tasks/recurring");
     await page.getByRole("button", { name: /New Schedule/i }).click();
     await page.getByLabel(/Generated Task Title/i).fill(`Recurring ${suffix}`);
+    const schWorker = page.getByLabel(/Assign Employee/i);
+    const schWorkerVal = await schWorker.evaluate((sel) => {
+      const selectEl = sel as HTMLSelectElement;
+      const match =
+        Array.from(selectEl.options).find((o) =>
+          /UAT Worker|EMP-0005/i.test(o.text)
+        ) ?? selectEl.options[1];
+      return match?.value ?? "";
+    });
+    if (schWorkerVal) await schWorker.selectOption(schWorkerVal);
     await page.getByRole("button", { name: /Create Schedule/i }).click();
-    await expect(page.getByText(`Recurring ${suffix}`)).toBeVisible();
+    await expect(
+      page.getByText(`Recurring ${suffix}`, { exact: true }).first()
+    ).toBeVisible();
 
     // Workflow 7: Reports filter + CSV/Excel/PDF exports & Employee CSV Template
     await page.goto("/admin/reports");
@@ -231,8 +259,35 @@ test.describe("Full Authenticated End-to-End Business Workflows", () => {
     );
     expect(pdfExport.status()).toBe(200);
 
-    const empTplRes = await page.request.get("/api/admin/employees/import");
-    expect(empTplRes.status()).toBe(200);
+    // Bulk Employee CSV preview API test
+    const csvPreviewForm = new FormData();
+    const csvBlob = new Blob(
+      [
+        "Full Name,Work Email,Role,Department,Designation,Phone,Joining Date\n" +
+          `Temp Preview Staff,preview-${suffix}@staging.workflow.local,worker,,Analyst,,2026-01-15`,
+      ],
+      { type: "text/csv" }
+    );
+    csvPreviewForm.set("file", csvBlob, "employees.csv");
+    csvPreviewForm.set("mode", "preview");
+    const empPreviewRes = await page.request.post("/api/admin/employees/import", {
+      multipart: {
+        mode: "preview",
+        file: {
+          name: "employees.csv",
+          mimeType: "text/csv",
+          buffer: Buffer.from(
+            "Full Name,Work Email,Role,Department,Designation,Phone,Joining Date\n" +
+              `Temp Preview Staff,preview-${suffix}@staging.workflow.local,worker,,Analyst,,2026-01-15`
+          ),
+        },
+      },
+    });
+    expect(empPreviewRes.status()).toBe(200);
+    const empPreviewJson = (await empPreviewRes.json()) as { validCount?: number };
+    expect(empPreviewJson.validCount).toBe(1);
+    void csvPreviewForm;
+    void csvBlob;
 
     await page.goto("/admin/billing");
     await expect(
@@ -245,11 +300,12 @@ test.describe("Full Authenticated End-to-End Business Workflows", () => {
     await page.getByLabel("Title *").fill(announcementTitle);
     await page.getByLabel("Message *").fill("Please review updated guidelines.");
     await page.getByRole("button", { name: /Save Announcement/i }).click();
-    await expect(page.getByText(announcementTitle)).toBeVisible();
+    await expect(
+      page.getByText(announcementTitle, { exact: true }).first()
+    ).toBeVisible();
 
     // Sign out admin
-    await page.getByRole("button", { name: /Sign out/i }).click();
-    await expect(page).toHaveURL(/\/login/);
+    await signOut(page);
 
     // 2. Worker login & Workflow 3/4/8/9/10
     await signIn(page, WORKER_EMAIL!, WORKER_PASSWORD!);
@@ -268,17 +324,28 @@ test.describe("Full Authenticated End-to-End Business Workflows", () => {
 
     // Workflow 8: Worker sees announcement & marks read
     await page.goto("/worker/announcements");
-    await expect(page.getByText(announcementTitle)).toBeVisible();
+    await expect(
+      page.getByText(announcementTitle, { exact: true }).first()
+    ).toBeVisible();
     await page.getByRole("button", { name: /Mark as Read/i }).first().click();
 
     // Workflow 3: Worker submits Google Drive URL
     await page.goto("/worker/tasks");
-    await page.getByRole("link", { name: taskTitle }).click();
+    await page.getByRole("link", { name: taskTitle }).first().click();
+    await expect(page).toHaveURL(/\/worker\/tasks\/[0-9a-f-]+/i);
+    const createdTaskId = page.url().split("/worker/tasks/")[1]?.split("?")[0] ?? "";
+    expect(createdTaskId.length).toBeGreaterThan(10);
     await page
       .getByLabel("Google Drive URL")
       .fill("https://drive.google.com/file/d/e2e-v1/view");
     await page.getByRole("button", { name: /Submit Work for Review/i }).click();
-    await expect(page.getByText(/submitted for administrator review/i)).toBeVisible();
+    await expect(
+      page
+        .getByText(
+          /Your latest submission is pending administrator review|Work submitted for administrator review/i
+        )
+        .first()
+    ).toBeVisible();
 
     // Workflow 9: Worker creates support ticket
     await page.goto("/worker/support");
@@ -288,15 +355,21 @@ test.describe("Full Authenticated End-to-End Business Workflows", () => {
       .getByLabel("Description *")
       .fill("Need help confirming drive link permissions.");
     await page.getByRole("button", { name: /Submit Ticket/i }).click();
-    await expect(page.getByText(ticketSubject)).toBeVisible();
+    await expect(
+      page.getByText(ticketSubject, { exact: true }).first()
+    ).toBeVisible();
 
-    await page.getByRole("button", { name: /Sign out/i }).click();
+    await signOut(page);
 
-    // 3. Admin reviews (Reject -> Worker Resubmits -> Admin Approves) & replies to ticket
+    // 3. Admin reviews (Reject -> Worker Resubmits -> Admin/Manager Approves) & replies to ticket
     await signIn(page, ADMIN_EMAIL!, ADMIN_PASSWORD!);
 
-    // Reject v1
+    // Reject v1 on exact task detail page
     await page.goto("/admin/submissions");
+    await expect(
+      page.getByRole("heading", { name: "Submission Review Queue" })
+    ).toBeVisible();
+    await page.goto(`/admin/tasks/${createdTaskId}`);
     await page
       .getByLabel(/Review Notes/i)
       .first()
@@ -305,33 +378,81 @@ test.describe("Full Authenticated End-to-End Business Workflows", () => {
       .getByRole("button", { name: /Reject & Request Changes/i })
       .first()
       .click();
+    await expect(
+      page.getByText("Please include appendix sheet.").first()
+    ).toBeVisible();
 
     // Reply & update support ticket
     await page.goto("/admin/support");
-    await page.getByRole("link", { name: ticketSubject }).click();
+    await page.getByRole("link", { name: ticketSubject }).first().click();
     await page.getByLabel("Add Reply").fill("Permissions verified.");
     await page.getByRole("button", { name: /Send Reply/i }).click();
-    await page.getByLabel("Status").selectOption("resolved");
+    await expect(page.getByText("Permissions verified.").first()).toBeVisible();
+    await page.getByLabel("Status", { exact: true }).selectOption("resolved");
     await page.getByRole("button", { name: /Save Ticket Update/i }).click();
+    await expect(page.getByText(/Resolved/i).first()).toBeVisible();
 
-    await page.getByRole("button", { name: /Sign out/i }).click();
+    await signOut(page);
 
-    // 4. Optional Team Lead RBAC boundaries (when E2E_TEAM_LEAD_* provided)
+    // 3b. Worker resubmits & Manager approves (when E2E_MANAGER_* provided)
+    if (MANAGER_EMAIL && MANAGER_PASSWORD) {
+      await signIn(page, WORKER_EMAIL!, WORKER_PASSWORD!);
+      await page.goto("/worker/tasks");
+      await page.getByRole("link", { name: taskTitle }).first().click();
+      await page
+        .getByLabel("Google Drive URL")
+        .fill("https://drive.google.com/file/d/e2e-v2-approved/view");
+      await page
+        .getByRole("button", {
+          name: /Resubmit Work for Review|Submit Work for Review/i,
+        })
+        .click();
+      await expect(
+        page.getByText("https://drive.google.com/file/d/e2e-v2-approved/view")
+      ).toBeVisible();
+      await signOut(page);
+
+      await signIn(page, MANAGER_EMAIL, MANAGER_PASSWORD);
+      await page.goto(`/admin/tasks/${createdTaskId}`);
+      await page
+        .getByRole("button", { name: /Approve Work/i })
+        .first()
+        .click();
+      await expect(page.getByText("Approved", { exact: true }).first()).toBeVisible();
+      await signOut(page);
+    }
+
+    // 4. Optional Owner billing & multi-org onboarding UI verification
+    if (OWNER_EMAIL && OWNER_PASSWORD) {
+      await signIn(page, OWNER_EMAIL, OWNER_PASSWORD);
+      await page.goto("/admin/billing");
+      await expect(
+        page.getByRole("button", { name: /Requires Stripe Setup/i }).first()
+      ).toBeDisabled();
+      await page.goto("/onboarding?mode=new");
+      await expect(
+        page.getByRole("button", { name: /Create New Organization/i })
+      ).toBeVisible();
+      await page.goto("/admin");
+      await signOut(page);
+    }
+
+    // 5. Optional Team Lead RBAC boundaries (when E2E_TEAM_LEAD_* provided)
     if (TEAM_LEAD_EMAIL && TEAM_LEAD_PASSWORD) {
       await signIn(page, TEAM_LEAD_EMAIL, TEAM_LEAD_PASSWORD);
       await page.goto("/admin/billing");
       await expect(page).toHaveURL(/\/admin$/);
       const leadEmpRes = await page.request.get("/api/admin/employees/import");
       expect(leadEmpRes.status()).toBe(403);
-      await page.getByRole("button", { name: /Sign out/i }).click();
+      await signOut(page);
     }
 
-    // 5. Optional Cross-Organization Isolation verification (when E2E_ORG2_ADMIN_* provided)
+    // 6. Optional Cross-Organization Isolation verification (when E2E_ORG2_ADMIN_* provided)
     if (ORG2_ADMIN_EMAIL && ORG2_ADMIN_PASSWORD) {
       await signIn(page, ORG2_ADMIN_EMAIL, ORG2_ADMIN_PASSWORD);
       await page.goto("/admin/tasks");
       await expect(page.getByText(taskTitle)).toHaveCount(0);
-      await page.getByRole("button", { name: /Sign out/i }).click();
+      await signOut(page);
     }
   });
 });
